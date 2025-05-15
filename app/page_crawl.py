@@ -113,6 +113,7 @@ class PageCrawler:
                     currency TEXT,
                     price REAL,
                     metadata TEXT,
+                    availability TEXT,
                     updated_at TEXT
                 )
                 ''')
@@ -239,15 +240,16 @@ class PageCrawler:
             try:
                 await db.execute('''
                 INSERT OR REPLACE INTO products (
-                    url, title, description, currency, price, metadata, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+                    url, title, description, currency, price, metadata, availability, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
                 ''', (
                     url,
                     product_data.get('title'),
                     product_data.get('description'),
                     product_data.get('currency'),
                     product_data.get('price'),
-                    json.dumps(product_data.get('metadata', {}))
+                    json.dumps(product_data.get('metadata', {})),
+                    product_data.get('availability', "UNKNOWN")
                 ))
                 
                 await db.commit()

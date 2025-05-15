@@ -4,7 +4,7 @@ import aiosqlite
 from urllib.parse import urljoin, urlparse
 from datetime import datetime
 import xml.etree.ElementTree as ET
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Set
 import logging
 import os
 from pathlib import Path
@@ -245,8 +245,16 @@ class SitemapCrawler:
                 logger.error(f"Error storing URLs for sitemap ID {sitemap_id}: {e}")
                 raise
 
-    async def _process_sitemap_recursively(self, sitemap_url: str, parent_sitemap_id: Optional[int] = None):
+    async def _process_sitemap_recursively(self, sitemap_url: str, parent_sitemap_id: Optional[int] = None, processed_urls: Optional[Set[str]] = None):
         """Recursively process a sitemap, handling both sitemap indexes and URL sitemaps"""
+        if processed_urls is None:
+            processed_urls = set()
+            
+        if sitemap_url in processed_urls:
+            logger.info(f"Skipping already processed sitemap: {sitemap_url}")
+            return
+            
+        processed_urls.add(sitemap_url)
         logger.info(f"Processing sitemap recursively: {sitemap_url}")
         sitemap_id = await self._store_sitemap(sitemap_url)
         
@@ -262,11 +270,14 @@ class SitemapCrawler:
             # Check if this is a sitemap index
             if 'sitemapindex' in root.tag:
                 logger.info(f"Found sitemap index with sub-sitemaps")
+                sitemap_tasks = []
                 for sitemap in root.findall('.//{*}sitemap'):
                     sitemap_url = sitemap.find('{*}loc').text
-                    last_modified = sitemap.find('{*}lastmod').text if sitemap.find('{*}lastmod') is not None else None
-                    # Recursively process each sub-sitemap
-                    await self._process_sitemap_recursively(sitemap_url, sitemap_id)
+                    if sitemap_url not in processed_urls:
+                        sitemap_tasks.append(self._process_sitemap_recursively(sitemap_url, sitemap_id, processed_urls))
+                
+                if sitemap_tasks:
+                    await asyncio.gather(*sitemap_tasks)
             elif 'urlset' in root.tag:
                 # This is a URL sitemap (urlset), store the URLs and stop processing
                 urls = [{
@@ -306,7 +317,7 @@ class SitemapCrawler:
             sitemap_url = f"{self.base_url}/sitemap.xml"
             logger.info(f"Processing main sitemap: {sitemap_url}")
             
-            # Process the sitemap recursively
+            # Process the sitemap recursively with concurrent processing
             await self._process_sitemap_recursively(sitemap_url)
             
             logger.info("Crawl completed successfully")
