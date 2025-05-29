@@ -1,10 +1,16 @@
-from fastapi import FastAPI, Query, HTTPException
-from typing import Optional, List
+from fastapi import FastAPI, Query, HTTPException, Depends
+from typing import Optional, List, Any
 import aiosqlite
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 from pydantic import BaseModel
+from arq import create_pool
+from arq.connections import RedisSettings
+import os
+from dotenv import load_dotenv
+from worker.main import REDIS_SETTINGS
+import logging
 
 app = FastAPI(title="CartIQ Crawl API")
 
@@ -14,6 +20,15 @@ class PaginatedResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+# Initialize Redis pool
+redis_pool = None
+
+async def get_redis_pool():
+    global redis_pool
+    if redis_pool is None:
+        redis_pool = await create_pool(REDIS_SETTINGS)
+    return redis_pool
 
 async def get_db_connection(domain: str, db_name: str):
     data_dir = Path("../data")
@@ -259,3 +274,98 @@ async def get_sitemaps(
             page_size=page_size,
             total_pages=(total + page_size - 1) // page_size
         )
+
+@app.post("/{domain}/crawl/start")
+async def start_crawl(
+    domain: str,
+    redis: Any = Depends(get_redis_pool)
+):
+    """Start the crawling process for a domain"""
+    try:
+        # Schedule sitemap crawl
+        sitemap_job = await redis.enqueue_job(
+            'process_sitemap_crawl',
+            domain,
+            defer_by=0  # Start immediately
+        )
+        
+        # Schedule page analysis to run after sitemap crawl
+        analysis_job = await redis.enqueue_job(
+            'process_page_analysis',
+            domain,
+            defer_by=300,  # 5 minutes after sitemap crawl
+            defer_until=datetime.now() + timedelta(minutes=5)
+        )
+        
+        # Schedule page crawl to run after analysis
+        crawl_job = await redis.enqueue_job(
+            'process_page_crawl',
+            domain,
+            batch_size=10,
+            defer_by=600,  # 10 minutes after analysis
+            defer_until=datetime.now() + timedelta(minutes=10)
+        )
+        
+        return {
+            'status': 'success',
+            'message': 'Crawl jobs scheduled',
+            'jobs': {
+                'sitemap': sitemap_job.job_id,
+                'analysis': analysis_job.job_id,
+                'crawl': crawl_job.job_id
+            }
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/{domain}/crawl/status")
+async def get_crawl_status(
+    domain: str,
+    redis: Any = Depends(get_redis_pool)
+):
+    """Get the status of crawling jobs for a domain"""
+    try:
+        # Get all jobs for this domain
+        jobs = await redis.keys(f'arq:job:*')
+        domain_jobs = []
+        
+        for job_id in jobs:
+            job_info = await redis.get(job_id)
+            if job_info and domain in str(job_info):
+                domain_jobs.append({
+                    'job_id': job_id,
+                    'status': job_info.get('status', 'unknown'),
+                    'result': job_info.get('result', None),
+                    'start_time': job_info.get('start_time', None),
+                    'finish_time': job_info.get('finish_time', None)
+                })
+        
+        return {
+            'status': 'success',
+            'jobs': domain_jobs
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/{domain}/crawl/retry")
+async def retry_crawl(
+    domain: str,
+    job_type: str = Query(..., regex="^(sitemap|analysis|crawl)$"),
+    redis: Any = Depends(get_redis_pool)
+):
+    """Retry a failed crawling job"""
+    try:
+        if job_type == 'sitemap':
+            job = await redis.enqueue_job('process_sitemap_crawl', domain)
+        elif job_type == 'analysis':
+            job = await redis.enqueue_job('process_page_analysis', domain)
+        else:  # crawl
+            job = await redis.enqueue_job('process_page_crawl', domain, batch_size=10)
+        
+        return {
+            'status': 'success',
+            'message': f'{job_type} job rescheduled',
+            'job_id': job.job_id
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
