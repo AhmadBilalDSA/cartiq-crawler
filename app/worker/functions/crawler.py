@@ -9,6 +9,7 @@ from models.domain import Domain
 from urllib.parse import urlparse
 from services.rate_limiter import RateLimiter
 import asyncio
+import gzip
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -53,9 +54,27 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
         try:
             # Fetch the page
             async with session.get(url) as response:
-                content = await response.text()
+                
+                content = await response.read()
                 status = response.status
                 
+                content_type = response.headers.get('content-type', '').lower()
+                is_gzipped = (
+                    'gzip' in content_type or 
+                    'application/gzip' in content_type or 
+                    (url.endswith('.gz') and content.startswith(b'\x1f\x8b'))  # Check gzip magic number
+                )
+                            
+                if is_gzipped:
+                    logger.info(f"Decompressing gzipped content from {url}")
+                    try:
+                        content = gzip.decompress(content)
+                    except Exception as e:
+                        logger.error(f"Error decompressing gzipped content from {url}: {e}")
+                        return None
+                else:
+                    content = content.decode('utf-8')
+
                 # Create crawl log entry
                 async with AsyncSessionLocal() as db:
                     crawl_log = CrawlLog(
