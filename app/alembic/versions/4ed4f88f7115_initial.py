@@ -1,8 +1,8 @@
 """Initial
 
-Revision ID: 91b620f9afad
+Revision ID: 4ed4f88f7115
 Revises: 
-Create Date: 2025-05-30 23:24:25.511673
+Create Date: 2025-05-31 23:45:20.629034
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '91b620f9afad'
+revision: str = '4ed4f88f7115'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -80,6 +80,7 @@ def upgrade() -> None:
     sa.Column('domain_id', sa.Integer(), nullable=True),
     sa.Column('last_crawl_log_id', sa.Integer(), nullable=True),
     sa.Column('last_crawl_at', sa.DateTime(), nullable=True),
+    sa.Column('last_crawl_status', sa.Enum('NEW', 'PROCESSING', 'DONE', name='crawlstatus'), nullable=True),
     sa.Column('last_parser_log_id', sa.Integer(), nullable=True),
     sa.Column('content_category', sa.String(), nullable=True),
     sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
@@ -100,28 +101,12 @@ def upgrade() -> None:
     op.create_index(op.f('ix_urls_last_crawl_at'), 'urls', ['last_crawl_at'], unique=False)
     op.create_index(op.f('ix_urls_updated_at'), 'urls', ['updated_at'], unique=False)
     op.create_index(op.f('ix_urls_url_hash'), 'urls', ['url_hash'], unique=True)
-    op.create_table('domain_rate_limits',
-    sa.Column('domain_id', sa.Integer(), nullable=True),
-    sa.Column('rate_limit_type', sa.Enum('MINUTE', 'HOUR', 'DAY', name='ratelimittype'), nullable=False),
-    sa.Column('rate_limit_value', sa.Integer(), nullable=True),
-    sa.Column('counter', sa.Integer(), nullable=True),
-    sa.Column('last_reset_at', sa.DateTime(), nullable=True),
-    sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
-    sa.Column('is_active', sa.Boolean(), nullable=True),
-    sa.Column('is_deleted', sa.Boolean(), nullable=True),
-    sa.Column('virtual_id', sa.String(length=11), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=True),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
-    sa.ForeignKeyConstraint(['domain_id'], ['domains.id'], ),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('virtual_id')
-    )
-    op.create_index(op.f('ix_domain_rate_limits_created_at'), 'domain_rate_limits', ['created_at'], unique=False)
-    op.create_index(op.f('ix_domain_rate_limits_updated_at'), 'domain_rate_limits', ['updated_at'], unique=False)
     op.create_table('domain_settings',
     sa.Column('domain_id', sa.Integer(), nullable=True),
     sa.Column('sitemap_frequency', sa.Integer(), nullable=True),
     sa.Column('page_frequency', sa.Integer(), nullable=True),
+    sa.Column('rate_limit_type', sa.Enum('MINUTE', 'HOUR', 'DAY', name='ratelimittype'), nullable=False),
+    sa.Column('rate_limit_value', sa.Integer(), nullable=True),
     sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
     sa.Column('is_active', sa.Boolean(), nullable=True),
     sa.Column('is_deleted', sa.Boolean(), nullable=True),
@@ -142,9 +127,6 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_domain_settings_updated_at'), table_name='domain_settings')
     op.drop_index(op.f('ix_domain_settings_created_at'), table_name='domain_settings')
     op.drop_table('domain_settings')
-    op.drop_index(op.f('ix_domain_rate_limits_updated_at'), table_name='domain_rate_limits')
-    op.drop_index(op.f('ix_domain_rate_limits_created_at'), table_name='domain_rate_limits')
-    op.drop_table('domain_rate_limits')
     op.drop_index(op.f('ix_urls_url_hash'), table_name='urls')
     op.drop_index(op.f('ix_urls_updated_at'), table_name='urls')
     op.drop_index(op.f('ix_urls_last_crawl_at'), table_name='urls')

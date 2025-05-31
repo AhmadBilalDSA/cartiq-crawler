@@ -14,7 +14,7 @@ load_dotenv()
 
 # Import your models and config
 from models.base import Base
-from models.domain import Domain, DomainRateLimit, DomainSettings
+from models.domain import Domain, DomainSettings
 from models.crawl import URL, CrawlLog, ParserLog
 
 DATABASE_URL = os.getenv("DATABASE_URL")
