@@ -5,8 +5,8 @@ from pydantic import BaseModel
 from datetime import datetime
 from enum import Enum
 
-from app.database import get_db
-from app.models.crawl import URL, URLType, CrawlStatus
+from database import get_db
+from models.crawl import URL, URLType, CrawlStatus
 
 router = APIRouter(
     prefix="/urls",

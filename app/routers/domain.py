@@ -61,7 +61,8 @@ async def create_domain(
     # Create new domain
     domain = Domain(
         domain=domain_data.domain,
-        slug=domain_data.domain.replace(".", "-")
+        slug=domain_data.domain.replace(".", "-"),
+        is_active=False  # Set is_active to False initially
     )
     db.add(domain)
     await db.flush()
@@ -122,4 +123,23 @@ async def get_domain_details(
     # Attach settings to domain object
     domain_obj.settings = settings
 
-    return domain_obj 
+    return domain_obj
+
+@router.post("/{domain}/toggle-status")
+async def toggle_domain_status(
+    domain: str,
+    db: AsyncSession = Depends(get_db)
+):
+    # Get domain
+    domain_obj = await db.query(Domain).filter(Domain.domain == domain).first()
+    if not domain_obj:
+        raise HTTPException(status_code=404, detail="Domain not found")
+
+    # Toggle is_active status
+    domain_obj.is_active = not domain_obj.is_active
+    await db.commit()
+    
+    return {
+        "message": f"Domain {'activated' if domain_obj.is_active else 'deactivated'} successfully",
+        "is_active": domain_obj.is_active
+    } 

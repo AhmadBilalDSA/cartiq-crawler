@@ -5,6 +5,7 @@ import zlib
 from datetime import datetime
 from database import AsyncSessionLocal
 from models.crawl import URL, CrawlLog, CrawlStatus
+from models.domain import Domain
 from urllib.parse import urlparse
 from services.rate_limiter import RateLimiter
 import asyncio
@@ -15,6 +16,16 @@ logger = logging.getLogger(__name__)
 async def crawl_url(ctx, url_id: int, url: str) -> Dict:
     """Worker function that crawls a URL and creates a CrawlLog entry"""
     logger.info(f"Crawling URL: {url}")
+    
+    # Check if domain is active
+    async with AsyncSessionLocal() as db:
+        url_obj = await db.get(URL, url_id)
+        if not url_obj or not url_obj.domain or not url_obj.domain.is_active:
+            logger.warning(f"Domain is not active for URL: {url}")
+            return {
+                "status": "error",
+                "error": "Domain is not active"
+            }
     
     # Initialize rate limiter
     rate_limiter = RateLimiter(ctx['redis'])

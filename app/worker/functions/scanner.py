@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, and_, or_
 from database import AsyncSessionLocal
 from models.crawl import URL
+from models.domain import Domain
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -16,9 +17,10 @@ async def scan_urls_for_crawl(ctx) -> None:
         current_time = datetime.utcnow()
         
         # Build query to find URLs that need crawling
-        query = select(URL).where(
+        query = select(URL).join(Domain).where(
             and_(
                 URL.is_active == True,
+                Domain.is_active == True,  # Check domain is active
                 URL.url_frequency != 0,
                 or_(
                     URL.last_crawl_at == None,

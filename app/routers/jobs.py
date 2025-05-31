@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import List, Optional, Any
 from pydantic import BaseModel
 from datetime import datetime
 from arq.connections import create_pool, RedisSettings
 import os
 from dotenv import load_dotenv
 
-from app.database import get_db
+from database import get_db
 
 # Load environment variables
 load_dotenv()
@@ -29,7 +29,7 @@ REDIS_SETTINGS = RedisSettings(
 class JobInfo(BaseModel):
     job_id: str
     function: str
-    args: List[any]
+    args: List[Any]
     kwargs: dict
     score: int  # Unix timestamp when job should run
     queue_name: str
