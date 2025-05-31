@@ -1,0 +1,70 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from typing import List, Optional
+from pydantic import BaseModel
+from datetime import datetime
+from arq.connections import create_pool, RedisSettings
+import os
+from dotenv import load_dotenv
+
+from app.database import get_db
+
+# Load environment variables
+load_dotenv()
+
+router = APIRouter(
+    prefix="/jobs",
+    tags=["jobs"]
+)
+
+# Redis settings from environment
+REDIS_SETTINGS = RedisSettings(
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
+    password=os.getenv("REDIS_PASSWORD", None),
+    database=int(os.getenv("REDIS_DB", "0"))
+)
+
+# Schemas
+class JobInfo(BaseModel):
+    job_id: str
+    function: str
+    args: List[any]
+    kwargs: dict
+    score: int  # Unix timestamp when job should run
+    queue_name: str
+
+@router.get("/queued", response_model=List[JobInfo])
+async def get_queued_jobs(
+    queue_name: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """
+    Get all queued jobs from ARQ
+    """
+    try:
+        # Create Redis pool
+        redis = await create_pool(REDIS_SETTINGS)
+        
+        # Get queued jobs
+        jobs = await redis.queued_jobs(queue_name=queue_name)
+        
+        # Convert to response model
+        job_infos = []
+        for job in jobs:
+            job_infos.append(JobInfo(
+                job_id=job.job_id,
+                function=job.function,
+                args=job.args,
+                kwargs=job.kwargs,
+                score=job.score,
+                queue_name=queue_name or "default"
+            ))
+        
+        return job_infos
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if 'redis' in locals():
+            await redis.aclose() 
