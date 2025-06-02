@@ -27,6 +27,17 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                 "status": "error",
                 "error": "Domain is not active"
             }
+        # check if already processing
+        if url_obj.last_crawl_status == CrawlStatus.PROCESSING:
+            logger.info(f"URL {url} is already being processed")
+            return {
+                "status": "error",
+                "error": "URL is already being processed"
+            }
+        # Update last_crawl_at at the start of the crawl
+        url_obj.last_crawl_at = datetime.utcnow()
+        url_obj.last_crawl_status = CrawlStatus.PROCESSING
+        await db.commit()
     
     # Initialize rate limiter
     rate_limiter = RateLimiter(ctx['redis'])
@@ -44,6 +55,9 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
     # Check rate limit
     if await rate_limiter.is_rate_limited(domain):
         logger.warning(f"Rate limit exceeded for domain: {domain}")
+        # Update last_crawl_status to FAILED
+        url_obj.last_crawl_status = CrawlStatus.RATE_LIMIT_EXCEEDED
+        await db.commit()
         return {
             "status": "error",
             "error": "Rate limit exceeded"
@@ -57,6 +71,11 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                 
                 content = await response.read()
                 status = response.status
+                crawl_status = CrawlStatus.DONE
+                future_is_active = True
+                if status == 404:
+                    crawl_status = CrawlStatus.NOT_FOUND
+                    future_is_active = False
                 
                 content_type = response.headers.get('content-type', '').lower()
                 is_gzipped = (
@@ -77,9 +96,10 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
 
                 # Create crawl log entry
                 async with AsyncSessionLocal() as db:
+
                     crawl_log = CrawlLog(
                         url_id=url_id,
-                        status=CrawlStatus.DONE,
+                        status=crawl_status,
                         http_status=status,
                         content_hash=hash(content),
                         compressed_content=zlib.compress(content.encode()) if status == 200 else None
@@ -88,9 +108,9 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                     
                     # Update URL's last crawl info
                     url_obj = await db.get(URL, url_id)
-                    url_obj.last_crawl_at = datetime.utcnow()
                     url_obj.last_crawl_log_id = crawl_log.id
-                    url_obj.last_crawl_status = CrawlStatus.DONE
+                    url_obj.last_crawl_status = crawl_status
+                    url_obj.is_active = future_is_active
                     
                     await db.commit()
                     
@@ -123,7 +143,6 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                 
                 # Update URL's last crawl info
                 url_obj = await db.get(URL, url_id)
-                url_obj.last_crawl_at = datetime.utcnow()
                 url_obj.last_crawl_log_id = crawl_log.id
                 url_obj.last_crawl_status = CrawlStatus.FAILED
                 

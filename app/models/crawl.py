@@ -12,6 +12,9 @@ class CrawlStatus(enum.Enum):
     NEW = "new"
     PROCESSING = "processing"
     DONE = "done"
+    FAILED = "failed"
+    RATE_LIMIT_EXCEEDED = "rate_limit_exceeded"
+    NOT_FOUND = "not_found"
 
 class URL(BaseModel):
     __tablename__ = "urls"

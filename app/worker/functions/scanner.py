@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timedelta
 from sqlalchemy import select, and_, or_
 from database import AsyncSessionLocal
-from models.crawl import URL
+from models.crawl import URL, CrawlStatus
 from models.domain import Domain, DomainSettings
 from collections import defaultdict
 from services.rate_limiter import RateLimiter
@@ -78,11 +78,15 @@ async def scan_urls_for_crawl(ctx) -> None:
                     URL.is_active == True,
                     URL.url_frequency != 0,
                     or_(
+                        URL.last_crawl_status != CrawlStatus.PROCESSING,
+                        URL.last_crawl_status == None
+                    ),
+                    or_(
                         URL.last_crawl_at == None,
                         current_time - URL.last_crawl_at >= timedelta(seconds=URL.url_frequency)
                     )
                 )
-            ).order_by(URL.last_crawl_at.asc().nulls_first())
+            ).order_by(URL.last_crawl_at.asc().nulls_first()).limit(available_slots)
             
             url_result = await session.execute(url_query)
             urls = url_result.scalars().all()
