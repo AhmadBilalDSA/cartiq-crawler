@@ -1,6 +1,7 @@
 import asyncio
 import json
 import hashlib
+import logging
 from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -10,6 +11,13 @@ from database import async_session
 from models.domain import Domain, DomainSettings, RateLimitType
 from models.crawl import URL, URLType
 import re
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 def clean_domain(domain: str) -> str:
     """Clean and validate domain string.
@@ -39,20 +47,34 @@ def clean_domain(domain: str) -> str:
     return domain.lower()
 
 async def sync_domains():
-    # Read the fixtures file
-    fixtures_path = Path("fixtures/domains.json")
-    if not fixtures_path.exists():
-        print("No fixtures file found at fixtures/domains.json")
+    # Read all domain JSON files from the fixtures directory
+    fixtures_dir = Path("fixtures/domains")
+    if not fixtures_dir.exists():
+        logger.error(f"Fixtures directory not found at {fixtures_dir}")
         return
 
-    with open(fixtures_path) as f:
-        data = json.load(f)
+    # Get all JSON files in the domains directory
+    domain_files = list(fixtures_dir.glob("*.json"))
+    if not domain_files:
+        logger.error("No domain configuration files found in fixtures/domains directory")
+        return
 
+    logger.info(f"Found {len(domain_files)} domain configuration files")
+    
     async with async_session() as session:
-        for domain_data in data["domains"]:
+        for domain_file in domain_files:
             try:
+                logger.info(f"Processing domain file: {domain_file.name}")
+                with open(domain_file) as f:
+                    domain_data = json.load(f)
+
+                if not isinstance(domain_data, dict) or "domain" not in domain_data or "settings" not in domain_data:
+                    logger.error(f"Invalid domain configuration format in {domain_file.name}")
+                    continue
+
                 domain = clean_domain(domain_data["domain"])
                 settings = domain_data["settings"]
+                logger.info(f"Processing domain: {domain}")
 
                 # Check if domain exists
                 stmt = select(Domain).where(Domain.domain == domain)
@@ -61,6 +83,7 @@ async def sync_domains():
 
                 is_new_domain = False
                 if not domain_obj:
+                    logger.info(f"Creating new domain: {domain}")
                     # Create new domain
                     domain_obj = Domain(
                         domain=domain,
@@ -77,12 +100,14 @@ async def sync_domains():
                 domain_settings = result.scalar_one_or_none()
 
                 if domain_settings:
+                    logger.info(f"Updating settings for domain: {domain}")
                     # Update existing settings
                     for key, value in settings.items():
                         if key == "rate_limit_type":
                             value = RateLimitType[value]
                         setattr(domain_settings, key, value)
                 else:
+                    logger.info(f"Creating new settings for domain: {domain}")
                     # Create new settings
                     settings["rate_limit_type"] = RateLimitType[settings["rate_limit_type"]]
                     domain_settings = DomainSettings(
@@ -93,6 +118,7 @@ async def sync_domains():
 
                 # For new domains, create the initial URL entry
                 if is_new_domain:
+                    logger.info(f"Creating initial URL entries for new domain: {domain}")
                     sitemap_url = f"https://{domain}/sitemap.xml"
                     robots_url = f"https://{domain}/robots.txt"
                     
@@ -105,6 +131,7 @@ async def sync_domains():
                     if content:
                         # Parse robots.txt, handle all cases
                         sitemap_url = content.split("Sitemap: ")[1].strip()
+                        logger.info(f"Found sitemap URL in robots.txt: {sitemap_url}")
                     
                     url_hash = hashlib.md5(sitemap_url.encode()).hexdigest()
                     sitemap_url_obj = URL(
@@ -118,11 +145,13 @@ async def sync_domains():
                     session.add(sitemap_url_obj)
 
                 await session.commit()
-                print(f"Successfully synced domain: {domain}")
+                logger.info(f"Successfully synced domain: {domain}")
 
             except Exception as e:
-                print(f"Error syncing domain {domain_data['domain']}: {str(e)}")
+                logger.error(f"Error syncing domain from {domain_file.name}: {str(e)}", exc_info=True)
                 await session.rollback()
 
 if __name__ == "__main__":
-    asyncio.run(sync_domains()) 
+    logger.info("Starting domain sync script")
+    asyncio.run(sync_domains())
+    logger.info("Domain sync script completed") 
