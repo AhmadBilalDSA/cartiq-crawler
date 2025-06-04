@@ -8,6 +8,7 @@ from worker.functions.scanner import scan_urls_for_crawl
 from worker.functions.crawler import crawl_url
 from worker.functions.parser import parse_url
 from worker.functions.cleanup import cleanup_old_logs
+from services.sync_domains import sync_domains
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -42,7 +43,7 @@ class WorkerSettings:
     # Add cron jobs
     cron_jobs = [
         cron(scan_urls_for_crawl, minute=at_every_x_minutes(1)),  # Run every two minute, write a function for this
-        cron(cleanup_old_logs, hour={6,12,18,24})  # Run every 6 hours
+        cron(cleanup_old_logs, hour={6,12,18,24}),  # Run every 6 hours
     ]
     
     @staticmethod

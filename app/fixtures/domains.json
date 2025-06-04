@@ -1,0 +1,13 @@
+{
+    "domains": [
+        {
+            "domain": "lazada.sg",
+            "settings": {
+                "sitemap_frequency": 3600,
+                "page_frequency": 60,
+                "rate_limit_type": "MINUTE",
+                "rate_limit_value": 100
+            }
+        }
+    ]
+} 
