@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
@@ -50,7 +51,7 @@ class URLCreate(URLBase):
 class URLResponse(URLBase):
     id: int
     url_hash: str
-    domain_id: int
+    domain_id: Optional[int] = None
     
     # Crawl related fields
     last_crawl_at: Optional[datetime] = None
@@ -77,7 +78,11 @@ async def get_urls(
     """
     Get all URLs with pagination
     """
-    query = select(URL).offset(skip).limit(limit)
+    query = select(URL).options(
+        selectinload(URL.domain),
+        selectinload(URL.last_crawl_log),
+        selectinload(URL.last_parser_log)
+    ).offset(skip).limit(limit)
     result = await db.execute(query)
     urls = result.scalars().all()
     return urls
@@ -92,7 +97,11 @@ async def get_urls_by_domain(
     """
     Get all URLs for a specific domain with pagination
     """
-    query = select(URL).filter(URL.domain_id == domain_id).offset(skip).limit(limit)
+    query = select(URL).options(
+        selectinload(URL.domain),
+        selectinload(URL.last_crawl_log),
+        selectinload(URL.last_parser_log)
+    ).filter(URL.domain_id == domain_id).offset(skip).limit(limit)
     result = await db.execute(query)
     urls = result.scalars().all()
     if not urls:

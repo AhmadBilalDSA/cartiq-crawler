@@ -19,7 +19,7 @@ class CrawlStatus(enum.Enum):
 class URL(BaseModel):
     __tablename__ = "urls"
 
-    url_type = Column(Enum(URLType), unique=True, nullable=False) # sitemap, page
+    url_type = Column(Enum(URLType), nullable=False) # sitemap, page
     url = Column(String, unique=True, nullable=False)
     url_hash = Column(String, unique=True, nullable=False, index=True)
     url_frequency = Column(Integer) # Seconds

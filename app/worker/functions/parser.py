@@ -5,9 +5,15 @@ import zlib
 from database import AsyncSessionLocal
 from models.crawl import URL, CrawlLog, ParserLog, URLType
 from sqlalchemy import select
+from .parse_sitemap import parse_sitemap
 
 # Set up logging
 logger = logging.getLogger(__name__)
+
+# Map of content categories to their parser functions
+PARSER_FUNCTIONS = {
+    'sitemap': parse_sitemap
+}
 
 async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
     """Worker function that parses a crawled URL's content"""
@@ -41,14 +47,20 @@ async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
                 # Update URL's last parser info
                 url_obj.last_parser_log_id = parser_log.id
                 
+                
                 try:
-                    # Execute premapped function if exists
-                    if hasattr(ctx, f'parse_{url_obj.content_category}'):
-                        parser_func = getattr(ctx, f'parse_{url_obj.content_category}')
-                        parser_output = await parser_func(content)
+                    # Get parser function from the map
+                    parser_func = PARSER_FUNCTIONS.get(url_obj.content_category)
+                    if parser_func:
+                        parser_output = await parser_func(content, url_obj.domain_id)
                         
                         # Update parser log with results
                         parser_log.parser_status = "SUCCESS"
+                        # Convert any URLType enums to strings before JSON serialization
+                        if isinstance(parser_output, dict) and "urls" in parser_output:
+                            for url_data in parser_output["urls"]:
+                                if "url_type" in url_data and isinstance(url_data["url_type"], URLType):
+                                    url_data["url_type"] = url_data["url_type"].value
                         parser_log.parser_output = json.dumps(parser_output)
                         
                         # Add additional metadata if available
@@ -96,69 +108,3 @@ async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
                 "status": "error",
                 "error": str(e)
             }
-
-async def parse_sitemap(content: str) -> Dict:
-    """Parse sitemap content and extract URLs"""
-    import xml.etree.ElementTree as ET
-    from urllib.parse import urlparse
-    from models.crawl import URLType
-    from database import AsyncSessionLocal
-    
-    try:
-        root = ET.fromstring(content)
-        urls_found = []
-        
-        # Handle both sitemap index and regular sitemaps
-        if 'sitemapindex' in root.tag:
-            # This is a sitemap index
-            for sitemap in root.findall('.//{*}sitemap'):
-                sitemap_url = sitemap.find('{*}loc').text
-                urls_found.append({
-                    'url': sitemap_url,
-                    'url_type': URLType.SITEMAP,
-                    'content_category': 'sitemap',
-                    'url_frequency': 20
-                })
-        else:
-            # This is a regular sitemap with URLs
-            for url in root.findall('.//{*}url'):
-                page_url = url.find('{*}loc').text
-                urls_found.append({
-                    'url': page_url,
-                    'url_type': URLType.PAGE,
-                    'content_category': None,  # Will be determined later
-                    'url_frequency': 20
-                })
-        
-        # Insert new URLs into database
-        async with AsyncSessionLocal() as db:
-            for url_data in urls_found:
-                # Check if URL already exists
-                existing_url = await db.execute(
-                    select(URL).where(URL.url == url_data['url'])
-                )
-                if not existing_url.scalar_one_or_none():
-                    # Create new URL entry
-                    new_url = URL(
-                        url=url_data['url'],
-                        url_type=url_data['url_type'],
-                        content_category=url_data['content_category'],
-                        url_frequency=url_data['url_frequency'],
-                        url_hash=hash(url_data['url'])
-                    )
-                    db.add(new_url)
-            
-            await db.commit()
-        
-        return {
-            "status": "success",
-            "urls_found": len(urls_found),
-            "urls": urls_found
-        }
-        
-    except Exception as e:
-        logger.error(f"Error parsing sitemap: {str(e)}")
-        return {
-            "status": "error",
-            "error": str(e)
-        } 

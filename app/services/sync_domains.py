@@ -138,6 +138,7 @@ async def sync_domains():
                             logger.warning(f"Error fetching robots.txt for {domain}: {str(e)}")
                     
                     url_hash = hashlib.md5(sitemap_url.encode()).hexdigest()
+                    print("URL and hash", sitemap_url, url_hash)
                     sitemap_url_obj = URL(
                         url=sitemap_url,
                         url_type=URLType.SITEMAP,
@@ -146,6 +147,7 @@ async def sync_domains():
                         domain_id=domain_obj.id,
                         content_category='sitemap'
                     )
+
                     db_session.add(sitemap_url_obj)
 
                 await db_session.commit()

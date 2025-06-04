@@ -18,38 +18,58 @@ logger = logging.getLogger(__name__)
 
 async def crawl_url(ctx, url_id: int, url: str) -> Dict:
     """Worker function that crawls a URL and creates a CrawlLog entry"""
-    logger.info(f"Crawling URL: {url}")
+    logger.info(f"Starting crawl for URL ID {url_id}: {url}")
     
     # Check if domain is active
     async with AsyncSessionLocal() as db:
+        logger.debug(f"Loading URL {url_id} with domain relationship")
         # Load URL with domain relationship
         stmt = select(URL).options(selectinload(URL.domain)).where(URL.id == url_id)
         result = await db.execute(stmt)
         url_obj = result.scalar_one_or_none()
         
-        if not url_obj or not url_obj.domain or not url_obj.domain.is_active:
-            logger.warning(f"Domain is not active for URL: {url}")
+        if not url_obj:
+            logger.error(f"URL object not found for ID {url_id}")
+            return {
+                "status": "error",
+                "error": "URL not found"
+            }
+            
+        if not url_obj.domain:
+            logger.error(f"No domain associated with URL {url_id}: {url}")
+            return {
+                "status": "error",
+                "error": "No domain associated with URL"
+            }
+            
+        if not url_obj.domain.is_active:
+            logger.warning(f"Domain {url_obj.domain.name} is not active for URL: {url}")
             return {
                 "status": "error",
                 "error": "Domain is not active"
             }
+            
         # check if already processing
         if url_obj.last_crawl_status == CrawlStatus.PROCESSING:
-            logger.info(f"URL {url} is already being processed")
+            logger.info(f"URL {url} is already being processed (last crawl at: {url_obj.last_crawl_at})")
             return {
                 "status": "error",
                 "error": "URL is already being processed"
             }
+            
+        logger.info(f"Updating URL {url_id} status to PROCESSING")
         # Update last_crawl_at at the start of the crawl
         url_obj.last_crawl_at = datetime.utcnow()
         url_obj.last_crawl_status = CrawlStatus.PROCESSING
         await db.commit()
     
     # Initialize rate limiter
+    logger.debug("Initializing rate limiter")
     rate_limiter = RateLimiter(ctx['redis'])
     
     # Extract domain from URL
     domain = urlparse(url).netloc
+    logger.debug(f"Extracted domain: {domain}")
     
     # Get throttle guidance
     throttle_info = await rate_limiter.get_throttle_guidance(domain)
@@ -62,28 +82,36 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
     if await rate_limiter.is_rate_limited(domain):
         logger.warning(f"Rate limit exceeded for domain: {domain}")
         # Update last_crawl_status to FAILED
-        url_obj.last_crawl_status = CrawlStatus.RATE_LIMIT_EXCEEDED
-        await db.commit()
+        async with AsyncSessionLocal() as db:
+            url_obj = await db.get(URL, url_id)
+            url_obj.last_crawl_status = CrawlStatus.RATE_LIMIT_EXCEEDED
+            await db.commit()
         return {
             "status": "error",
             "error": "Rate limit exceeded"
         }
     
     # Create aiohttp session
+    logger.debug(f"Creating HTTP session for {url}")
     async with aiohttp.ClientSession() as session:
         try:
             # Fetch the page
+            logger.info(f"Sending GET request to {url}")
             async with session.get(url) as response:
-                
+                logger.debug(f"Received response with status {response.status} from {url}")
                 content = await response.read()
                 status = response.status
                 crawl_status = CrawlStatus.DONE
                 future_is_active = True
+                
                 if status == 404:
+                    logger.info(f"URL {url} returned 404 - marking as NOT_FOUND")
                     crawl_status = CrawlStatus.NOT_FOUND
                     future_is_active = False
                 
                 content_type = response.headers.get('content-type', '').lower()
+                logger.debug(f"Content-Type: {content_type}")
+                
                 is_gzipped = (
                     'gzip' in content_type or 
                     'application/gzip' in content_type or 
@@ -94,15 +122,17 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                     logger.info(f"Decompressing gzipped content from {url}")
                     try:
                         content = gzip.decompress(content)
+                        logger.debug(f"Successfully decompressed content from {url}")
                     except Exception as e:
                         logger.error(f"Error decompressing gzipped content from {url}: {e}")
                         return None
                 else:
                     content = content.decode('utf-8')
+                    logger.debug(f"Decoded content length: {len(content)} bytes")
 
                 # Create crawl log entry
+                logger.info(f"Creating crawl log entry for URL {url_id}")
                 async with AsyncSessionLocal() as db:
-
                     crawl_log = CrawlLog(
                         url_id=url_id,
                         status=crawl_status,
@@ -119,14 +149,16 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                     url_obj.is_active = future_is_active
                     
                     await db.commit()
+                    logger.info(f"Successfully created crawl log entry with ID {crawl_log.id}")
                     
                     # If successful, queue for parsing
                     if status == 200:
+                        logger.info(f"Queueing URL {url_id} for parsing")
                         await ctx['redis'].enqueue_job(
                             'parse_url',
                             url_id=url_id,
                             crawl_log_id=crawl_log.id,
-                            _queue_name='parse_queue'
+                            _queue_name='crawl_queue'
                         )
                     
                     return {
@@ -136,9 +168,10 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                     }
                     
         except Exception as e:
-            logger.error(f"Error crawling URL {url}: {str(e)}")
+            logger.error(f"Error crawling URL {url}: {str(e)}", exc_info=True)
             
             # Log the failure
+            logger.info(f"Creating failure crawl log entry for URL {url_id}")
             async with AsyncSessionLocal() as db:
                 crawl_log = CrawlLog(
                     url_id=url_id,
@@ -153,6 +186,7 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                 url_obj.last_crawl_status = CrawlStatus.FAILED
                 
                 await db.commit()
+                logger.info(f"Created failure crawl log entry with ID {crawl_log.id}")
             
             return {
                 "status": "error",
