@@ -29,8 +29,6 @@ class DomainSettings(BaseModel):
     page_frequency = Column(Integer)
     rate_limit_type = Column(Enum(RateLimitType), nullable=False)
     rate_limit_value = Column(Integer)
-    # Relationships
-    domain = relationship('Domain', backref='settings')
 
     def __repr__(self):
         return f"<DomainSettings(domain_id='{self.domain_id}', settings='{self.settings}')>"

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 import aiohttp
 
-from database import async_session
+from database import AsyncSessionLocal
 from models.domain import Domain, DomainSettings, RateLimitType
 from models.crawl import URL, URLType
 import re
@@ -61,7 +61,7 @@ async def sync_domains():
 
     logger.info(f"Found {len(domain_files)} domain configuration files")
     
-    async with async_session() as session:
+    async with AsyncSessionLocal() as db_session:
         for domain_file in domain_files:
             try:
                 logger.info(f"Processing domain file: {domain_file.name}")
@@ -78,7 +78,7 @@ async def sync_domains():
 
                 # Check if domain exists
                 stmt = select(Domain).where(Domain.domain == domain)
-                result = await session.execute(stmt)
+                result = await db_session.execute(stmt)
                 domain_obj = result.scalar_one_or_none()
 
                 is_new_domain = False
@@ -90,13 +90,13 @@ async def sync_domains():
                         slug=domain.replace(".", "-"),
                         is_active=True
                     )
-                    session.add(domain_obj)
-                    await session.flush()
+                    db_session.add(domain_obj)
+                    await db_session.flush()
                     is_new_domain = True
 
                 # Update or create settings
                 stmt = select(DomainSettings).where(DomainSettings.domain_id == domain_obj.id)
-                result = await session.execute(stmt)
+                result = await db_session.execute(stmt)
                 domain_settings = result.scalar_one_or_none()
 
                 if domain_settings:
@@ -114,7 +114,7 @@ async def sync_domains():
                         domain_id=domain_obj.id,
                         **settings
                     )
-                    session.add(domain_settings)
+                    db_session.add(domain_settings)
 
                 # For new domains, create the initial URL entry
                 if is_new_domain:
@@ -123,15 +123,19 @@ async def sync_domains():
                     robots_url = f"https://{domain}/robots.txt"
                     
                     # Get robots.txt using aiohttp
-                    async with aiohttp.ClientSession() as session:
-                        async with session.get(robots_url) as response:
-                            content = await response.text()
-                    
-                    # if not content the set default sitemap url
-                    if content:
-                        # Parse robots.txt, handle all cases
-                        sitemap_url = content.split("Sitemap: ")[1].strip()
-                        logger.info(f"Found sitemap URL in robots.txt: {sitemap_url}")
+                    async with aiohttp.ClientSession() as http_session:
+                        try:
+                            async with http_session.get(robots_url) as response:
+                                if response.status == 200:
+                                    content = await response.text()
+                                    # Parse robots.txt for sitemap URL
+                                    for line in content.splitlines():
+                                        if line.lower().startswith('sitemap:'):
+                                            sitemap_url = line.split(':', 1)[1].strip()
+                                            logger.info(f"Found sitemap URL in robots.txt: {sitemap_url}")
+                                            break
+                        except Exception as e:
+                            logger.warning(f"Error fetching robots.txt for {domain}: {str(e)}")
                     
                     url_hash = hashlib.md5(sitemap_url.encode()).hexdigest()
                     sitemap_url_obj = URL(
@@ -142,14 +146,14 @@ async def sync_domains():
                         domain_id=domain_obj.id,
                         content_category='sitemap'
                     )
-                    session.add(sitemap_url_obj)
+                    db_session.add(sitemap_url_obj)
 
-                await session.commit()
+                await db_session.commit()
                 logger.info(f"Successfully synced domain: {domain}")
 
             except Exception as e:
                 logger.error(f"Error syncing domain from {domain_file.name}: {str(e)}", exc_info=True)
-                await session.rollback()
+                await db_session.rollback()
 
 if __name__ == "__main__":
     logger.info("Starting domain sync script")

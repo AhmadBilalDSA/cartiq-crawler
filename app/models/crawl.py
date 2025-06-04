@@ -27,20 +27,20 @@ class URL(BaseModel):
     domain_id = Column(Integer, ForeignKey('domains.id'))
 
     last_crawl_log_id = Column(Integer, ForeignKey('crawl_logs.id'), nullable=True)
-    last_crawl_log = relationship('CrawlLog', backref='urls')
+    last_crawl_log = relationship('CrawlLog', foreign_keys=[last_crawl_log_id], backref='last_url')
     last_crawl_at = Column(DateTime, nullable=True, index=True)
     last_crawl_status = Column(Enum(CrawlStatus), nullable=True)
 
     last_parser_log_id = Column(Integer, ForeignKey('parser_logs.id'), nullable=True)
-    last_parser_log = relationship('ParserLog', backref='urls')
+    last_parser_log = relationship('ParserLog', foreign_keys=[last_parser_log_id], backref='last_url')
 
     # Content category (sitemap, product, category, etc.)
     content_category = Column(String, nullable=True)
 
     # Relationships
     domain = relationship('Domain', backref='urls')
-    logs = relationship('CrawlLog', backref='urls')
-    parser_logs = relationship('ParserLog', backref='urls')
+    crawl_logs = relationship('CrawlLog', backref='url', foreign_keys='CrawlLog.url_id')
+    parser_logs = relationship('ParserLog', backref='url', foreign_keys='ParserLog.url_id')
 
     def __repr__(self):
         return f"<CrawlURL(url='{self.url}')>"
@@ -49,7 +49,6 @@ class CrawlLog(BaseModel):
     __tablename__ = "crawl_logs"
 
     url_id = Column(Integer, ForeignKey('urls.id'))
-    url = relationship('URL', backref='logs')
     
     status = Column(Enum(CrawlStatus), nullable=False)
     process_id = Column(String, nullable=True) # Process ID
@@ -64,7 +63,6 @@ class ParserLog(BaseModel):
     __tablename__ = "parser_logs"
 
     url_id = Column(Integer, ForeignKey('urls.id'))
-    url = relationship('URL', backref='parser_logs')
 
     # Parser
     parser_type = Column(String, nullable=True) # sitemap, product, category, etc.
