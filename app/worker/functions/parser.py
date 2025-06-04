@@ -43,6 +43,7 @@ async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
                     parser_status="PENDING"
                 )
                 db.add(parser_log)
+                await db.commit()
                 
                 # Update URL's last parser info
                 url_obj.last_parser_log_id = parser_log.id

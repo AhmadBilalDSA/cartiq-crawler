@@ -141,6 +141,7 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                         compressed_content=zlib.compress(content.encode()) if status == 200 else None
                     )
                     db.add(crawl_log)
+                    await db.commit()  # Commit to get the ID
                     
                     # Update URL's last crawl info
                     url_obj = await db.get(URL, url_id)
@@ -179,6 +180,7 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                     http_status=None
                 )
                 db.add(crawl_log)
+                await db.commit()  # Commit to get the ID
                 
                 # Update URL's last crawl info
                 url_obj = await db.get(URL, url_id)
