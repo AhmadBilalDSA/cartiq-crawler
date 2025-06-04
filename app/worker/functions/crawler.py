@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 from services.rate_limiter import RateLimiter
 import asyncio
 import gzip
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -20,7 +22,11 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
     
     # Check if domain is active
     async with AsyncSessionLocal() as db:
-        url_obj = await db.get(URL, url_id)
+        # Load URL with domain relationship
+        stmt = select(URL).options(selectinload(URL.domain)).where(URL.id == url_id)
+        result = await db.execute(stmt)
+        url_obj = result.scalar_one_or_none()
+        
         if not url_obj or not url_obj.domain or not url_obj.domain.is_active:
             logger.warning(f"Domain is not active for URL: {url}")
             return {

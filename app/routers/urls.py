@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
@@ -68,28 +69,32 @@ class URLResponse(URLBase):
 
 # Endpoints
 @router.get("/", response_model=List[URLResponse])
-def get_urls(
+async def get_urls(
     skip: int = 0,
     limit: int = 100,
-    db: Session = Depends(get_db)
+    db: AsyncSession = Depends(get_db)
 ):
     """
     Get all URLs with pagination
     """
-    urls = db.query(URL).offset(skip).limit(limit).all()
+    query = select(URL).offset(skip).limit(limit)
+    result = await db.execute(query)
+    urls = result.scalars().all()
     return urls
 
 @router.get("/{domain_id}", response_model=List[URLResponse])
-def get_urls_by_domain(
+async def get_urls_by_domain(
     domain_id: int,
     skip: int = 0,
     limit: int = 100,
-    db: Session = Depends(get_db)
+    db: AsyncSession = Depends(get_db)
 ):
     """
     Get all URLs for a specific domain with pagination
     """
-    urls = db.query(URL).filter(URL.domain_id == domain_id).offset(skip).limit(limit).all()
+    query = select(URL).filter(URL.domain_id == domain_id).offset(skip).limit(limit)
+    result = await db.execute(query)
+    urls = result.scalars().all()
     if not urls:
         raise HTTPException(status_code=404, detail="No URLs found for this domain")
     return urls 

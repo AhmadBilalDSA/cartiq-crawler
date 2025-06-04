@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timedelta
-from sqlalchemy import select, and_, or_
+from sqlalchemy import select, and_, or_, text, func
 from database import AsyncSessionLocal
 from models.crawl import URL, CrawlStatus
 from models.domain import Domain, DomainSettings
@@ -83,7 +83,7 @@ async def scan_urls_for_crawl(ctx) -> None:
                     ),
                     or_(
                         URL.last_crawl_at == None,
-                        current_time - URL.last_crawl_at >= timedelta(seconds=URL.url_frequency)
+                        func.extract('epoch', func.now() - URL.last_crawl_at) >= URL.url_frequency
                     )
                 )
             ).order_by(URL.last_crawl_at.asc().nulls_first()).limit(available_slots)

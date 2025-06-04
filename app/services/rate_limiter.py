@@ -4,6 +4,7 @@ import time
 from models.domain import RateLimitType
 from database import AsyncSessionLocal
 from models.domain import Domain, DomainSettings
+from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 
@@ -23,11 +24,19 @@ class RateLimiter:
 
         # If not in cache or expired, get from database
         async with AsyncSessionLocal() as db:
-            domain_obj = await db.query(Domain).filter(Domain.domain == domain).first()
+            # Get domain using select
+            domain_stmt = select(Domain).where(Domain.domain == domain)
+            domain_result = await db.execute(domain_stmt)
+            domain_obj = domain_result.scalar_one_or_none()
+            
             if not domain_obj:
                 return None
 
-            settings = await db.query(DomainSettings).filter(DomainSettings.domain_id == domain_obj.id).first()
+            # Get settings using select
+            settings_stmt = select(DomainSettings).where(DomainSettings.domain_id == domain_obj.id)
+            settings_result = await db.execute(settings_stmt)
+            settings = settings_result.scalar_one_or_none()
+            
             if not settings:
                 return None
 

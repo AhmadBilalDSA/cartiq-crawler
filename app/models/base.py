@@ -25,7 +25,7 @@ class BaseModel(Base):
     is_deleted = Column(Boolean, default=False)
     virtual_id = Column(String(11), default=generated_id, unique=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now(), index=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), index=True)
 
     def __repr__(self):
         return f"<{self.__class__.__name__} {self.id}>"
