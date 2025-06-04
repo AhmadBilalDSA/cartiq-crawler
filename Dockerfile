@@ -48,6 +48,7 @@ COPY --from=builder /app/.venv /app/.venv
 
 # Copy project
 COPY app /app/app
+COPT scripts/* app/
 COPY start.sh /app/start.sh
 COPY ecosystem.config.json /app/ecosystem.config.json
 COPY update_database_url.py /app/update_database_url.py
