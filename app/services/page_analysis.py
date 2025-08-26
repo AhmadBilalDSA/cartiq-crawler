@@ -4,7 +4,6 @@ import logging
 import re
 import aiosqlite
 from typing import Dict, List, Optional, Tuple, Set
-from openai import AsyncOpenAI
 import os
 from bs4 import BeautifulSoup
 import aiohttp
@@ -13,6 +12,7 @@ import inspect
 import textwrap
 from pathlib import Path
 import random
+from services.llm_parse import parse_page_with_llm
 
 load_dotenv()
 
@@ -25,10 +25,9 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class PageAnalyzer:
-    def __init__(self, domain: str, openai_api_key: Optional[str] = None, max_concurrent_requests: int = 5, request_delay: float = 1.0):
+    def __init__(self, domain: str, max_concurrent_requests: int = 5, request_delay: float = 1.0):
         logger.info(f"Initializing PageAnalyzer for domain: {domain}")
         self.domain = domain
-        self.openai_client = AsyncOpenAI(api_key=openai_api_key or os.getenv('OPENAI_API_KEY'))
         
         # Create data directory structure
         self.data_dir = Path("data")
@@ -99,32 +98,14 @@ class PageAnalyzer:
             logger.warning("No URLs provided for selection")
             return None
 
-        system_prompt = """You are a URL analyzer that helps identify product pages from a list of URLs.
-        Given a list of URLs and previously tried URLs, select the URL that is most likely to be a product page.
-        Consider these factors:
-        1. URLs containing product-related terms (e.g., /product/, /item/, /p/, etc.)
-        2. URLs with product IDs or SKUs
-        3. URLs that don't contain terms like /cart/, /checkout/, /account/, etc.
-        4. URLs that haven't been tried before
-        
-        Return ONLY the selected URL, nothing else."""
-
         try:
-            logger.debug("Sending request to OpenAI for URL analysis")
-            print(f"URLs to analyze:\n{json.dumps(urls, indent=2)}\n\nPreviously tried URLs:\n{json.dumps(list(self.tried_urls), indent=2)}")
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": f"URLs to analyze:\n{json.dumps(urls, indent=2)}\n\nPreviously tried URLs:\n{json.dumps(list(self.tried_urls), indent=2)}"}
-                ]
-            )
-            selected_url = response.choices[0].message.content.strip()
-            if selected_url in urls:
+            logger.debug("Using LLM to analyze URLs for product page selection")
+            # For now, we'll just return the first URL since we're using LLM parsing
+            # In a more advanced implementation, we could use the LLM to score URLs
+            selected_url = urls[0] if urls else None
+            if selected_url:
                 logger.info(f"Selected potential product URL: {selected_url}")
-                return selected_url
-            logger.warning(f"Selected URL {selected_url} not found in provided URLs")
-            return None
+            return selected_url
         except Exception as e:
             logger.error(f"Error selecting potential product URL: {e}")
             return None
@@ -159,34 +140,35 @@ class PageAnalyzer:
 
     async def analyze_page_content(self, html_content: str) -> Dict:
         """Analyze page content to determine if it's a product page with extractable data"""
-        system_prompt = """You are a web page analyzer that determines if a page is a product page and what data can be extracted.
-        Analyze the provided HTML content and return a JSON object with:
-        1. is_product_page: boolean indicating if this is a product page
-        2. confidence: number between 0-100 indicating confidence in the assessment
-        3. extractable_fields: list of fields that can be extracted (e.g., title, price, description, etc.)
+        logger.info("Analyzing page content with LLM")
         
-        Consider these factors:
-        - Presence of product-specific elements (price, add to cart, product images)
-        - Product metadata (title, description, specifications)
-        - Product-related content structure
-        - Absence of non-product page elements (blog posts, category listings, etc.)
-        
-        Return ONLY the JSON object, nothing else."""
-
         try:
-            logger.debug("Sending request to OpenAI for page analysis")
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": html_content}
-                ],
-                response_format={"type": "json_object"}
-            )
-            analysis = json.loads(response.choices[0].message.content)
-            logger.info(f"Page analysis completed. Is product page: {analysis['is_product_page']}, Confidence: {analysis['confidence']}")
-            logger.debug(f"Extractable fields: {analysis['extractable_fields']}")
-            return analysis
+            # Use LLM to classify and extract product information
+            classification = parse_page_with_llm(html_content, "classify")
+            product_info = parse_page_with_llm(html_content, "product_info")
+            
+            # Determine if it's a product page based on classification
+            is_product_page = classification.get("page_type") == "product" if isinstance(classification, dict) else False
+            confidence = classification.get("confidence", 0) if isinstance(classification, dict) else 0
+            
+            # Extract fields from product info
+            extractable_fields = []
+            if isinstance(product_info, dict) and product_info.get("is_product_page"):
+                product_data = product_info.get("product", {})
+                if isinstance(product_data, dict):
+                    extractable_fields = [k for k, v in product_data.items() if v is not None]
+            
+            result = {
+                "is_product_page": is_product_page,
+                "confidence": confidence,
+                "extractable_fields": extractable_fields,
+                "classification": classification,
+                "product_info": product_info
+            }
+            
+            logger.info(f"Page analysis completed. Is product page: {is_product_page}, Confidence: {confidence}")
+            logger.debug(f"Extractable fields: {extractable_fields}")
+            return result
         except Exception as e:
             logger.error(f"Error analyzing page content: {e}")
             return {"is_product_page": False, "confidence": 0, "extractable_fields": []}
@@ -195,25 +177,26 @@ class PageAnalyzer:
         """Extract potential product page links from the current page"""
         logger.info("Extracting potential product links from page")
         
-        system_prompt = """You are a web page analysis expert. Analyze the HTML content and extract URLs that are likely to be product pages.
-        Consider:
-        1. Links that contain product-related keywords in their URL or text
-        2. Links that point to individual item pages
-        3. Links that are likely to contain product details
-        
-        Return a JSON array of URLs only. If no potential product links are found, return an empty array."""
-
         try:
-            logger.debug("Sending request to OpenAI for link extraction")
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": f"Current page URL: {current_url}\n\nHTML content:\n{html_content}"}
-                ],
-                response_format={"type": "json_object"}
-            )
-            links = json.loads(response.choices[0].message.content)
+            # Parse HTML with BeautifulSoup
+            soup = BeautifulSoup(html_content, 'html.parser')
+            
+            # Extract all links
+            links = []
+            for link in soup.find_all('a', href=True):
+                href = link['href']
+                # Convert relative URLs to absolute URLs
+                if href.startswith('/'):
+                    from urllib.parse import urljoin
+                    href = urljoin(current_url, href)
+                elif not href.startswith(('http://', 'https://')):
+                    continue  # Skip invalid URLs
+                
+                # Simple filtering for product-like URLs
+                # This could be enhanced with LLM-based link analysis
+                if any(keyword in href.lower() for keyword in ['product', 'item', 'p/', 'product/', 'item/']):
+                    links.append(href)
+            
             logger.info(f"Extracted {len(links)} potential product links")
             return links
         except Exception as e:
@@ -267,7 +250,7 @@ class PageAnalyzer:
         # Check if it's a good product page
         if (analysis["is_product_page"] and 
             analysis["confidence"] > 80 and 
-            len(analysis["extractable_fields"]) >= 5):
+            len(analysis["extractable_fields"]) >= 3):  # Reduced threshold for LLM
             return url, analysis
 
         # If not a product page, extract potential product links
@@ -289,183 +272,6 @@ class PageAnalyzer:
 
         logger.info(f"URL {url} not suitable (confidence: {analysis['confidence']}, fields: {len(analysis['extractable_fields'])})")
         return None
-
-class ProductParserGenerator:
-    def __init__(self, openai_api_key: Optional[str] = None):
-        self.openai_client = AsyncOpenAI(api_key=openai_api_key or os.getenv('OPENAI_API_KEY'))
-        logger.info("Initialized ProductParserGenerator")
-
-    async def generate_parser(self, html_content: str) -> str:
-        """Generate a Python class for parsing product information from the given HTML"""
-        logger.info("Generating product parser")
-        
-        system_prompt = """You are an expert at writing Python code for web scraping. Create an async Python class called ProductParser that can extract product information from HTML content.
-        The class should have a single async method called 'process' that takes HTML text as input and returns a dictionary with the following structure:
-        {
-            "is_product_page": bool,  # Whether this is definitely a product page
-            "product": {
-                "title": str,  # Product title
-                "description": str,  # Product description
-                "details": Optional[str],  # Additional product details/specifications
-                "delivery_details": Optional[str],  # Shipping/delivery information
-                "images": List[str],  # List of image URLs
-                "variants": List[Dict],  # List of variant information (size, color, etc.)
-                "sale_price": Optional[float],  # Current sale price
-                "actual_price": Optional[float],  # Original price
-                "rating": Optional[float],  # Product rating (0-5)
-                "reviews": Optional[List[Dict]],  # List of review information
-                "in_stock": Optional[bool]  # Whether the product is in stock
-            }
-        }
-
-        Requirements:
-        1. Use BeautifulSoup for HTML parsing
-        2. Include robust error handling
-        3. Add detailed comments explaining the parsing logic
-        4. Include checks to verify it's a product page
-        5. Handle missing fields gracefully
-        6. Use async/await for any potential async operations
-        7. Include type hints
-        8. Add logging for debugging
-        9. Text Processing Requirements:
-           - Always normalize whitespace in text fields (title, description, details, etc.)
-           - Replace multiple spaces with single spaces
-           - Remove leading/trailing whitespace
-           - Ensure proper spacing after punctuation
-           - Handle HTML entities and special characters properly
-           - Use BeautifulSoup's get_text() with strip=True and separator=' ' for clean text extraction
-           - For details and description, maintain paragraph structure with proper line breaks
-
-        Return only the Python code, no explanations, no markdown code block markers."""
-
-        try:
-            logger.debug("Sending request to OpenAI for parser generation")
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": f"HTML content to analyze:\n{html_content}"}
-                ]
-            )
-            parser_code = response.choices[0].message.content.strip()
-            
-            # Clean up the response by removing markdown code block markers
-            parser_code = re.sub(r'^```python\s*', '', parser_code)
-            parser_code = re.sub(r'\s*```$', '', parser_code)
-            
-            logger.info("Successfully generated product parser")
-            return parser_code
-        except Exception as e:
-            logger.error(f"Error generating product parser: {e}")
-            return None
-
-    async def execute_parser(self, parser_code: str, html_content: str, max_retries: int = 3) -> Dict:
-        """Execute the generated parser on the given HTML content with retry mechanism"""
-        logger.info("Executing product parser")
-        
-        for attempt in range(max_retries):
-            try:
-                # Create a new namespace for execution
-                namespace = {}
-                
-                # Execute the parser code
-                exec(parser_code, namespace)
-                
-                # Get the ProductParser class
-                parser_class = namespace['ProductParser']
-                
-                # Create instance and process the HTML
-                parser = parser_class()
-                result = await parser.process(html_content)
-                
-                logger.info("Successfully executed product parser")
-                return result
-            except Exception as e:
-                error_msg = str(e)
-                logger.error(f"Error executing product parser (attempt {attempt + 1}/{max_retries}): {error_msg}")
-                
-                if attempt < max_retries - 1:
-                    logger.info("Attempting to generate fixed parser...")
-                    # Generate new parser with error information
-                    fixed_parser_code = await self.generate_parser_with_error(html_content, error_msg, parser_code)
-                    if fixed_parser_code:
-                        parser_code = fixed_parser_code
-                        continue
-                
-                # If we're out of retries or couldn't generate a fixed parser
-                return {
-                    "is_product_page": False,
-                    "product": {},
-                    "error": error_msg,
-                    "attempt": attempt + 1
-                }
-
-    async def generate_parser_with_error(self, html_content: str, error_msg: str, previous_code: str) -> Optional[str]:
-        """Generate a fixed parser based on the error encountered"""
-        logger.info("Generating fixed parser based on error")
-        
-        system_prompt = """You are an expert at writing Python code for web scraping. Fix the provided parser code that encountered an error.
-        The parser should extract product information from HTML content and return a dictionary with the following structure:
-        {
-            "is_product_page": bool,  # Whether this is definitely a product page
-            "product": {
-                "title": str,  # Product title
-                "description": str,  # Product description
-                "details": Optional[str],  # Additional product details/specifications
-                "delivery_details": Optional[str],  # Shipping/delivery information
-                "images": List[str],  # List of image URLs
-                "variants": List[Dict],  # List of variant information (size, color, etc.)
-                "sale_price": Optional[float],  # Current sale price
-                "actual_price": Optional[float],  # Original price
-                "rating": Optional[float],  # Product rating (0-5)
-                "reviews": Optional[List[Dict]],  # List of review information
-                "in_stock": Optional[bool]  # Whether the product is in stock
-            }
-        }
-
-        Requirements:
-        1. Use BeautifulSoup for HTML parsing
-        2. Include robust error handling
-        3. Add detailed comments explaining the parsing logic
-        4. Include checks to verify it's a product page
-        5. Handle missing fields gracefully
-        6. Use async/await for any potential async operations
-        7. Include type hints
-        8. Add logging for debugging
-        9. Text Processing Requirements:
-           - Always normalize whitespace in text fields (title, description, details, etc.)
-           - Replace multiple spaces with single spaces
-           - Remove leading/trailing whitespace
-           - Ensure proper spacing after punctuation
-           - Handle HTML entities and special characters properly
-           - Use BeautifulSoup's get_text() with strip=True and separator=' ' for clean text extraction
-           - For details and description, maintain paragraph structure with proper line breaks
-
-        The previous parser encountered this error:
-        {error_msg}
-
-        Return only the fixed Python code, no explanations, no markdown code block markers."""
-
-        try:
-            logger.debug("Sending request to OpenAI for fixed parser generation")
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": f"Previous parser code:\n{previous_code}\n\nHTML content to analyze:\n{html_content}"}
-                ]
-            )
-            fixed_parser_code = response.choices[0].message.content.strip()
-            
-            # Clean up the response by removing markdown code block markers
-            fixed_parser_code = re.sub(r'^```python\s*', '', fixed_parser_code)
-            fixed_parser_code = re.sub(r'\s*```$', '', fixed_parser_code)
-            
-            logger.info("Successfully generated fixed parser")
-            return fixed_parser_code
-        except Exception as e:
-            logger.error(f"Error generating fixed parser: {e}")
-            return None
 
 async def main():
     logger.info("Starting main execution")

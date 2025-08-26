@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import Optional
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, validator, Field
 from datetime import datetime
 import re
 
 from database import get_db
 from models.domain import Domain, DomainSettings, RateLimitType
 from models.crawl import URL, URLType
+from utils.validation import validate_domain_name
 
 router = APIRouter(prefix="/domain", tags=["domain"])
 class DomainResponse(BaseModel):
@@ -42,16 +44,23 @@ class DomainDetailResponse(BaseModel):
 
 @router.get("/{domain}", response_model=DomainDetailResponse)
 async def get_domain_details(
-    domain: str,
+    domain: str = Path(..., description="Domain name to retrieve details for"),
     db: AsyncSession = Depends(get_db)
 ):
+    # Validate domain name
+    domain = validate_domain_name(domain)
+    
     # Get domain
-    domain_obj = await db.query(Domain).filter(Domain.domain == domain).first()
+    stmt = select(Domain).where(Domain.domain == domain)
+    result = await db.execute(stmt)
+    domain_obj = result.scalar_one_or_none()
     if not domain_obj:
         raise HTTPException(status_code=404, detail="Domain not found")
 
     # Get associated settings
-    settings = await db.query(DomainSettings).filter(DomainSettings.domain_id == domain_obj.id).first()
+    stmt = select(DomainSettings).where(DomainSettings.domain_id == domain_obj.id)
+    result = await db.execute(stmt)
+    settings = result.scalar_one_or_none()
 
     # Attach settings to domain object
     domain_obj.settings = settings
@@ -60,11 +69,16 @@ async def get_domain_details(
 
 @router.post("/{domain}/toggle-status")
 async def toggle_domain_status(
-    domain: str,
+    domain: str = Path(..., description="Domain name to toggle status for"),
     db: AsyncSession = Depends(get_db)
 ):
+    # Validate domain name
+    domain = validate_domain_name(domain)
+    
     # Get domain
-    domain_obj = await db.query(Domain).filter(Domain.domain == domain).first()
+    stmt = select(Domain).where(Domain.domain == domain)
+    result = await db.execute(stmt)
+    domain_obj = result.scalar_one_or_none()
     if not domain_obj:
         raise HTTPException(status_code=404, detail="Domain not found")
 

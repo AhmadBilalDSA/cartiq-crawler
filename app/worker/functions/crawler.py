@@ -43,7 +43,7 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
             }
             
         if not url_obj.domain.is_active:
-            logger.warning(f"Domain {url_obj.domain.name} is not active for URL: {url}")
+            logger.warning(f"Domain {url_obj.domain.domain} is not active for URL: {url}")
             return {
                 "status": "error",
                 "error": "Domain is not active"

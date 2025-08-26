@@ -6,6 +6,7 @@ from database import AsyncSessionLocal
 from models.crawl import URL, CrawlLog, ParserLog, URLType
 from sqlalchemy import select
 from .parse_sitemap import parse_sitemap
+from services.llm_parse import parse_page_with_llm
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -48,7 +49,6 @@ async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
                 # Update URL's last parser info
                 url_obj.last_parser_log_id = parser_log.id
                 
-                
                 try:
                     # Get parser function from the map
                     parser_func = PARSER_FUNCTIONS.get(url_obj.content_category)
@@ -71,9 +71,18 @@ async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
                                     "urls_found": parser_output["urls_found"]
                                 })
                     else:
-                        parser_log.parser_status = "SKIPPED"
-                        parser_log.parser_error_trace = "No parser function found for content category"
-                    
+                        # Use LLM parsing for other content types
+                        logger.info(f"Using LLM parsing for content category: {url_obj.content_category}")
+                        llm_result = parse_page_with_llm(content, "product_info")
+                        
+                        parser_log.parser_status = "SUCCESS" if "error" not in llm_result else "FAILED"
+                        parser_log.parser_output = json.dumps(llm_result)
+                        
+                        # Classify the page type using LLM
+                        classification = parse_page_with_llm(content, "classify")
+                        if "error" not in classification:
+                            url_obj.content_category = classification.get("page_type", "unknown")
+                        
                     await db.commit()
                     return {
                         "status": "success",
@@ -86,6 +95,47 @@ async def parse_url(ctx, url_id: int, crawl_log_id: int) -> Dict:
                     await db.commit()
                     raise
             else:
+                # If no content category, try to classify and parse with LLM
+                logger.info(f"No content category defined for URL {url_id}, using LLM classification")
+                
+                # Create parser log
+                parser_log = ParserLog(
+                    url_id=url_id,
+                    parser_type="llm_classification",
+                    parser_status="PENDING"
+                )
+                db.add(parser_log)
+                await db.commit()
+                
+                # Update URL's last parser info
+                url_obj.last_parser_log_id = parser_log.id
+                
+                try:
+                    # Classify the page type using LLM
+                    classification = parse_page_with_llm(content, "classify")
+                    if "error" not in classification:
+                        url_obj.content_category = classification.get("page_type", "unknown")
+                    
+                    # Extract product information using LLM
+                    llm_result = parse_page_with_llm(content, "product_info")
+                    
+                    parser_log.parser_status = "SUCCESS" if "error" not in llm_result else "FAILED"
+                    parser_log.parser_output = json.dumps({
+                        "classification": classification,
+                        "product_info": llm_result
+                    })
+                    
+                    await db.commit()
+                    return {
+                        "status": "success",
+                        "parser_log_id": parser_log.id,
+                        "parser_status": parser_log.parser_status
+                    }
+                except Exception as e:
+                    parser_log.parser_status = "FAILED"
+                    parser_log.parser_error_trace = str(e)
+                    await db.commit()
+                    raise
                 return {
                     "status": "skipped",
                     "reason": "No content category defined"

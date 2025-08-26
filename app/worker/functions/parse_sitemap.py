@@ -12,8 +12,6 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
     """Parse sitemap content and extract URLs"""
     import xml.etree.ElementTree as ET
     from urllib.parse import urlparse
-    from models.crawl import URLType
-    from database import AsyncSessionLocal
     
     logger.info("Starting sitemap parsing")
     try:
@@ -55,7 +53,7 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
             for url_data in urls_found:
                 # Check if URL already exists
                 url_hash = hashlib.md5(url_data['url'].encode()).hexdigest()
-                print("URL and hash", url_data['url'], url_hash)
+                logger.debug("URL and hash: %s, %s", url_data['url'], url_hash)
                 existing_url = await db.execute(
                     select(URL).where(URL.url_hash == url_hash)
                 )

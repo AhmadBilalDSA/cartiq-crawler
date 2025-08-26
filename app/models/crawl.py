@@ -71,4 +71,4 @@ class ParserLog(BaseModel):
     parser_output = Column(String, nullable=True) 
 
     def __repr__(self):
-        return f"<ParserLog(status='{self.status}')>"
+        return f"<ParserLog(parser_status='{self.parser_status}')>"

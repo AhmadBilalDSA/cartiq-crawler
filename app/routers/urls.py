@@ -1,14 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
 from enum import Enum
 
 from database import get_db
 from models.crawl import URL, URLType, CrawlStatus
+from utils.validation import PaginationParams, validate_url_format
 
 router = APIRouter(
     prefix="/urls",
@@ -69,10 +70,11 @@ class URLResponse(URLBase):
         from_attributes = True
 
 # Endpoints
-@router.get("/", response_model=List[URLResponse])
+@router.get("/", response_model=List[URLResponse], 
+         summary="Get all URLs",
+         description="Retrieve a list of all URLs with pagination support.")
 async def get_urls(
-    skip: int = 0,
-    limit: int = 100,
+    pagination: PaginationParams = Depends(),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -82,16 +84,18 @@ async def get_urls(
         selectinload(URL.domain),
         selectinload(URL.last_crawl_log),
         selectinload(URL.last_parser_log)
-    ).offset(skip).limit(limit)
+    ).offset(pagination.skip).limit(pagination.limit)
     result = await db.execute(query)
     urls = result.scalars().all()
     return urls
 
-@router.get("/{domain_id}", response_model=List[URLResponse])
+
+@router.get("/{domain_id}", response_model=List[URLResponse],
+         summary="Get URLs by domain",
+         description="Retrieve a list of URLs for a specific domain with pagination support.")
 async def get_urls_by_domain(
-    domain_id: int,
-    skip: int = 0,
-    limit: int = 100,
+    domain_id: int = Path(..., description="Domain ID to filter URLs by", ge=1),
+    pagination: PaginationParams = Depends(),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -101,7 +105,7 @@ async def get_urls_by_domain(
         selectinload(URL.domain),
         selectinload(URL.last_crawl_log),
         selectinload(URL.last_parser_log)
-    ).filter(URL.domain_id == domain_id).offset(skip).limit(limit)
+    ).where(URL.domain_id == domain_id).offset(pagination.skip).limit(pagination.limit)
     result = await db.execute(query)
     urls = result.scalars().all()
     if not urls:

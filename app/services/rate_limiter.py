@@ -70,7 +70,8 @@ class RateLimiter:
             return False
 
         # Parse bucket data
-        bucket = eval(bucket_data)  # Safe as we control the data format
+        import json
+        bucket = json.loads(bucket_data)
         time_passed = now - bucket['last_update']
         
         # Calculate token refill based on time passed
@@ -87,7 +88,8 @@ class RateLimiter:
 
         # Consume a token
         bucket['tokens'] -= 1
-        await self.redis.setex(redis_key, self._get_ttl_seconds(rate_limit_type), str(bucket))
+        import json
+        await self.redis.setex(redis_key, self._get_ttl_seconds(rate_limit_type), json.dumps(bucket))
         return False
 
     async def get_throttle_guidance(self, domain: str) -> Dict:
@@ -115,7 +117,8 @@ class RateLimiter:
             }
 
         # Parse bucket data
-        bucket = eval(bucket_data)
+        import json
+        bucket = json.loads(bucket_data)
         now = time.time()
         time_passed = now - bucket['last_update']
         

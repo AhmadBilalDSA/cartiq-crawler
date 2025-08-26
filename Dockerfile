@@ -11,6 +11,7 @@ WORKDIR /app
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    wget \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Poetry
@@ -38,6 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     curl \
     pgbouncer \
+    wget \
     && curl -fsSL https://deb.nodesource.com/setup_18.x | bash - \
     && apt-get install -y nodejs \
     && npm install pm2 -g \
@@ -48,12 +50,18 @@ COPY --from=builder /app/.venv /app/.venv
 
 # Copy project
 COPY app /app/app
-COPT scripts/* app/
+COPY scripts/* /app/
 COPY start.sh /app/start.sh
 COPY ecosystem.config.json /app/ecosystem.config.json
 COPY update_database_url.py /app/update_database_url.py
 COPY pgbouncer.ini /app/pgbouncer.ini
 COPY generate_userlist.sh /app/generate_userlist.sh
+
+# Download a default LLM model (you can change this to your preferred model)
+# Using a smaller model for demonstration - replace with your preferred GGUF model
+RUN mkdir -p /app/models \
+    && wget -O /app/models/tinyllama.gguf https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf?download=true \
+    && echo "LLM_MODEL_PATH=/app/models/tinyllama.gguf" >> /app/.env
 
 # Make sure the app directory is in the Python path
 ENV PYTHONPATH=/app

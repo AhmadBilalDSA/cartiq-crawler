@@ -174,7 +174,7 @@ class SitemapCrawler:
                     }
                     sitemaps.append(sitemap_data)
                 logger.info(f"Found {len(sitemaps)} sitemaps in sitemap index")
-                print("Sitemaps: ", sitemaps)
+                logger.debug("Sitemaps: %s", sitemaps)
                 return sitemaps
             else:
                 urls = [{
@@ -332,7 +332,7 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) != 2:
         logger.error("Invalid number of arguments")
-        print("Usage: python crawl.py <domain>")
+        logger.error("Usage: python crawl.py <domain>")
         sys.exit(1)
     
     domain = sys.argv[1]

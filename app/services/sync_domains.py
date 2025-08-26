@@ -138,7 +138,7 @@ async def sync_domains():
                             logger.warning(f"Error fetching robots.txt for {domain}: {str(e)}")
                     
                     url_hash = hashlib.md5(sitemap_url.encode()).hexdigest()
-                    print("URL and hash", sitemap_url, url_hash)
+                    logger.debug("URL and hash: %s, %s", sitemap_url, url_hash)
                     sitemap_url_obj = URL(
                         url=sitemap_url,
                         url_type=URLType.SITEMAP,
