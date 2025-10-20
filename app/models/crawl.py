@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, DateTime, Enum
-from models.base import BaseModel
+from .base import BaseModel
 from sqlalchemy.orm import relationship
 from sqlalchemy import ForeignKey
 import enum

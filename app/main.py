@@ -3,9 +3,13 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.openapi.docs import get_swagger_ui_html
 from pathlib import Path
-from routers import domain, logs, urls, jobs, base, monitoring
+from routers import domain, logs, urls, base, monitoring, fastqueue_jobs
+# from routers import jobs  # Old ARQ-based jobs router - disabled for FastQueue migration
 from contextlib import asynccontextmanager
 from services.sync_domains import sync_domains
+from services.fastqueue_service import get_fastqueue_service, shutdown_fastqueue_service
+from services.javascript_renderer import get_js_renderer, shutdown_js_renderer
+from services.browser_pool import get_browser_pool, shutdown_browser_pool
 import logging
 
 # Set up logging
@@ -18,8 +22,23 @@ async def lifespan(app: FastAPI):
     logger.info("Starting application initialization...")
     await sync_domains()
     logger.info("Domain sync completed")
+
+    # Initialize FastQueue service
+    logger.info("Initializing FastQueue service...")
+    await get_fastqueue_service()
+    logger.info("FastQueue service initialized")
+
+    # Initialize JavaScript renderer and browser pool (lazy initialization in background)
+    logger.info("JavaScript renderer and browser pool will be initialized on first use")
+
     yield
+
     # Add any cleanup code here
+    logger.info("Shutting down services...")
+    await shutdown_fastqueue_service()
+    await shutdown_js_renderer()
+    await shutdown_browser_pool()
+    logger.info("Application shutdown completed")
 
 
 app = FastAPI(
@@ -49,7 +68,8 @@ app.include_router(base.router)
 app.include_router(domain.router)
 app.include_router(logs.router)
 app.include_router(urls.router)
-app.include_router(jobs.router)
+# app.include_router(jobs.router)  # Old ARQ-based jobs router - disabled
+app.include_router(fastqueue_jobs.router)
 app.include_router(monitoring.router)
 
 # Custom documentation endpoint

@@ -1,5 +1,7 @@
 import os
 import logging
+import time
+import random
 from typing import Dict, Optional, Any
 from llama_cpp import Llama
 from bs4 import BeautifulSoup
@@ -40,7 +42,10 @@ class LLMParseService:
                 n_batch=512,  # Batch size
                 use_mlock=True,  # Lock model in memory
                 chat_format="llama-2",  # Use instruct mode
-                verbose=False  # Reduce verbose output
+                verbose=False,  # Reduce verbose output
+                seed=-1,  # Use random seed for non-deterministic responses
+                logits_all=False,  # Don't cache logits
+                embedding=False  # Disable embedding cache
             )
             logger.info("LLM model loaded successfully in instruct mode")
         except Exception as e:
@@ -108,12 +113,17 @@ class LLMParseService:
             
             # Generate response using LLM in instruct mode
             logger.info("Generating product information extraction using instruct mode")
+            # Generate a truly random seed for each inference
+            inference_seed = random.randint(1, 1000000) + int(time.time() * 1000) % 1000000
             response = self.llm.create_chat_completion(
                 messages=messages,
                 max_tokens=1024,
-                temperature=0.1,
+                temperature=0.7,  # Higher temperature for more variation
                 top_p=0.9,
-                repeat_penalty=1.2
+                repeat_penalty=1.2,
+                seed=inference_seed,  # Dynamic random seed for each inference
+                mirostat=0,  # Disable mirostat to prevent caching
+                stream=False  # Ensure non-streaming for fresh responses
             )
             
             # Extract the response text
@@ -178,12 +188,17 @@ class LLMParseService:
             
             # Generate response using LLM in instruct mode
             logger.info("Classifying page type using instruct mode")
+            # Generate a truly random seed for each inference
+            inference_seed = random.randint(1, 1000000) + int(time.time() * 1000) % 1000000
             response = self.llm.create_chat_completion(
                 messages=messages,
                 max_tokens=256,
-                temperature=0.1,
+                temperature=0.7,  # Higher temperature for more variation
                 top_p=0.9,
-                repeat_penalty=1.2
+                repeat_penalty=1.2,
+                seed=inference_seed,  # Dynamic random seed for each inference
+                mirostat=0,  # Disable mirostat to prevent caching
+                stream=False  # Ensure non-streaming for fresh responses
             )
             
             # Extract the response text
@@ -216,17 +231,33 @@ class LLMParseService:
             logger.error(f"Error classifying page type: {e}")
             raise LLMParsingError(f"Error classifying page type: {e}")
     
+    def clear_cache(self):
+        """Clear any internal LLM caches to ensure fresh responses."""
+        try:
+            # Reset the model's internal state if possible
+            if hasattr(self.llm, 'reset'):
+                self.llm.reset()
+            # Clear context if available
+            if hasattr(self.llm, 'clear'):
+                self.llm.clear()
+            logger.info("LLM cache cleared")
+        except Exception as e:
+            logger.warning(f"Could not clear LLM cache: {e}")
+
     def parse_with_llm(self, html_content: str, task: str = "product_info") -> Dict[str, Any]:
         """
         Parse HTML content using LLM based on the specified task.
-        
+
         Args:
             html_content: HTML content to parse
             task: Type of parsing task ("product_info", "classify", etc.)
-            
+
         Returns:
             Dictionary with parsing results
         """
+        # Clear any potential cache before processing
+        self.clear_cache()
+
         if task == "product_info":
             return self.extract_product_info(html_content)
         elif task == "classify":
@@ -237,17 +268,33 @@ class LLMParseService:
 # Global instance for reuse
 _llm_service: Optional[LLMParseService] = None
 
-def get_llm_service() -> LLMParseService:
+def get_llm_service(force_refresh: bool = False) -> LLMParseService:
     """
     Get or create a global LLM parsing service instance.
-    
+
+    Args:
+        force_refresh: If True, recreate the service instance to clear all caches
+
     Returns:
         LLMParseService instance
     """
     global _llm_service
-    if _llm_service is None:
+    if _llm_service is None or force_refresh:
         _llm_service = LLMParseService()
+        logger.info("LLM service instance created/refreshed")
     return _llm_service
+
+def clear_llm_cache():
+    """Clear the global LLM service cache."""
+    global _llm_service
+    if _llm_service:
+        _llm_service.clear_cache()
+
+def reset_llm_service():
+    """Force reset the global LLM service instance."""
+    global _llm_service
+    _llm_service = None
+    logger.info("LLM service instance reset")
 
 def parse_page_with_llm(html_content: str, task: str = "product_info") -> Dict[str, Any]:
     """

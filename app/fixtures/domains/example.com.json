@@ -1,0 +1,11 @@
+{
+    "domain": "example.com",
+    "settings": {
+        "sitemap_frequency": 3600,
+        "page_frequency": 60,
+        "rate_limit_type": "MINUTE",
+        "rate_limit_value": 100,
+        "enable_javascript_rendering": true,
+        "javascript_detection_threshold": 60
+    }
+}
