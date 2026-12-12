@@ -2,8 +2,8 @@
 import asyncio
 import logging
 from typing import Optional, Dict, Any
-from fastqueue import Client
-from fastqueue.tasks.models import TaskPriority, TaskResult, TaskStatus
+from fastworker import Client
+from fastworker.tasks.models import TaskPriority, TaskResult, TaskStatus
 import os
 from dotenv import load_dotenv
 
@@ -15,7 +15,7 @@ class FastQueueService:
     """Service class to manage FastQueue client for job submission."""
 
     def __init__(self, discovery_address: str = None):
-        self.discovery_address = discovery_address or os.getenv("FASTQUEUE_DISCOVERY_ADDRESS", "tcp://127.0.0.1:5550")
+        self.discovery_address = discovery_address or os.getenv("FASTWORKER_DISCOVERY_ADDRESS") or os.getenv("FASTQUEUE_DISCOVERY_ADDRESS", "tcp://127.0.0.1:5550")
         self.client: Optional[Client] = None
         self._started = False
 
@@ -28,7 +28,7 @@ class FastQueueService:
         self.client = Client(discovery_address=self.discovery_address)
         await self.client.start()
         self._started = True
-        logger.info("FastQueue client started with immediate ACK support")
+        logger.info("FastWorker client started")
 
     async def stop(self):
         """Stop the FastQueue client."""
@@ -47,15 +47,11 @@ class FastQueueService:
             await self.start()
 
         logger.info(f"Submitting task {task_name} with priority {priority.value}")
-        result = await self.client.delay(task_name, *args, priority=priority, **kwargs)
-
-        # Handle immediate ACK response
-        if result.status == TaskStatus.ACCEPTED:
-            logger.info(f"✅ Task {task_name} accepted: {result.result}")
-        elif result.status == TaskStatus.REJECTED:
-            logger.warning(f"❌ Task {task_name} rejected: {result.error}")
-        else:
-            logger.error(f"⚠️  Task {task_name} failed: {result.error}")
+        task_id = await self.client.delay(task_name, *args, priority=priority, **kwargs)
+        # fastworker submits in the background and returns the task id at once;
+        # the PENDING result it records is what callers report back.
+        result = self.client.get_result(task_id)
+        logger.info(f"Task {task_name} submitted as {task_id}")
 
         return result
 

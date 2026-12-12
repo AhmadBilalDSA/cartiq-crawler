@@ -13,7 +13,7 @@ import redis.asyncio as redis
 import os
 from dotenv import load_dotenv
 
-from fastqueue import task
+from fastworker import task
 from database import AsyncSessionLocal
 from models.crawl import URL, CrawlLog, CrawlStatus
 from models.domain import Domain, DomainSettings

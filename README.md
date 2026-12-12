@@ -9,7 +9,7 @@ CartIQ Crawler is an intelligent web crawling and data extraction system designe
 - **Structured Data Extraction**: Extracts product information using local LLMs in instruct mode
 - **Flexible Content Processing**: Handles multiple content types with appropriate parsers
 - **Self-Contained AI**: Uses local GGUF models with llama-cpp-python - no external API dependencies
-- **Distributed Architecture**: Built with FastAPI, ARQ, and Redis for scalable crawling
+- **Distributed Architecture**: Built with FastAPI, [FastWorker](https://github.com/neul-labs/fastworker) (brokerless task queue), and Redis for scalable crawling
 - **Rate Limiting**: Respects domain-specific rate limits to be a good web citizen
 
 ## Use Cases
@@ -57,8 +57,8 @@ CartIQ Crawler is an intelligent web crawling and data extraction system designe
 
 ```bash
 # Clone the repository
-git clone <repository-url>
-cd cartiq-crawl
+git clone https://github.com/cartiq-ai/crawler.git
+cd crawler
 
 # Install dependencies
 poetry install
@@ -72,8 +72,8 @@ cp .env.example .env
 
 ```bash
 # Clone the repository
-git clone <repository-url>
-cd cartiq-crawl
+git clone https://github.com/cartiq-ai/crawler.git
+cd crawler
 
 # Build and run with Docker
 docker build -t cartiq-crawler .

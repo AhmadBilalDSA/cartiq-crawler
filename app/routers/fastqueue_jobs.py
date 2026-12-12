@@ -8,7 +8,7 @@ from datetime import datetime
 from database import get_db
 from utils.validation import PaginationParams
 from services.fastqueue_service import get_fastqueue_service
-from fastqueue.tasks.models import TaskPriority
+from fastworker.tasks.models import TaskPriority
 
 router = APIRouter(
     prefix="/fastqueue",
