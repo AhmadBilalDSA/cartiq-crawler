@@ -57,7 +57,7 @@ CartIQ Crawler is an intelligent web crawling and data extraction system designe
 
 ```bash
 # Clone the repository
-git clone https://github.com/cartiq-ai/crawler.git
+git clone https://github.com/cartiq-ai/cartiq-crawler.git
 cd crawler
 
 # Install dependencies
@@ -72,7 +72,7 @@ cp .env.example .env
 
 ```bash
 # Clone the repository
-git clone https://github.com/cartiq-ai/crawler.git
+git clone https://github.com/cartiq-ai/cartiq-crawler.git
 cd crawler
 
 # Build and run with Docker
