@@ -41,7 +41,7 @@ def clean_domain(domain: str) -> str:
     domain = domain.strip()
     
     # Basic domain validation
-    if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9]\.[a-zA-Z]{2,}$', domain):
+    if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', domain):
         raise ValueError("Invalid domain format")
         
     return domain.lower()

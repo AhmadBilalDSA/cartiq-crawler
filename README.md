@@ -235,6 +235,16 @@ app/
 3. Make your changes
 4. Submit a pull request
 
+## Tests
+
+```bash
+pip install pytest pytest-asyncio "sqlalchemy[asyncio]>=2" aiosqlite fastapi pydantic python-dotenv
+python -m pytest
+```
+
+The unit tests use a throwaway SQLite database and need no Redis, browser or model. Scripts in
+`scripts/manual/` exercise the real services and are run by hand.
+
 ## License
 
 MIT License - see LICENSE file for details

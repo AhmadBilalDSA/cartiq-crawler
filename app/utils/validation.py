@@ -21,7 +21,7 @@ class DomainValidationMixin:
         v = v.strip()
         
         # Validate domain format
-        if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9]\.[a-zA-Z]{2,}$', v):
+        if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', v):
             raise ValueError('Invalid domain format')
             
         return v.lower()
@@ -67,7 +67,7 @@ class DomainPathParams(BaseModel):
         v = v.strip()
         
         # Validate domain format
-        if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9]\.[a-zA-Z]{2,}$', v):
+        if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', v):
             raise ValueError('Invalid domain format')
             
         return v.lower()
@@ -90,7 +90,7 @@ def validate_domain_name(domain: str) -> str:
     domain = domain.strip()
     
     # Validate domain format
-    if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9]\.[a-zA-Z]{2,}$', domain):
+    if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', domain):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid domain format"

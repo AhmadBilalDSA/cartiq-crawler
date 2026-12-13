@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 # Add the current directory to Python path
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'app'))
 
 from services.browser_pool import get_browser_pool, shutdown_browser_pool
 from services.reliable_queue import get_reliable_queue, ReliableTask, TaskStatus

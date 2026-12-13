@@ -8,7 +8,7 @@ import os
 import logging
 
 # Add the app directory to the Python path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'app'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'app'))
 
 from services.llm_parse import LLMParseService
 
