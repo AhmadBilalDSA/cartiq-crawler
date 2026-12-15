@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 import aiohttp
+from utils.safe_http import public_session
 
 from database import AsyncSessionLocal
 from models.domain import Domain, DomainSettings, RateLimitType
@@ -123,7 +124,7 @@ async def sync_domains():
                     robots_url = f"https://{domain}/robots.txt"
                     
                     # Get robots.txt using aiohttp
-                    async with aiohttp.ClientSession() as http_session:
+                    async with public_session() as http_session:
                         try:
                             async with http_session.get(robots_url) as response:
                                 if response.status == 200:

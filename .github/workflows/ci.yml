@@ -11,6 +11,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # The unit tests need only the web and database layer, not the LLM runtime or browsers.
-      - run: pip install pytest pytest-asyncio "sqlalchemy[asyncio]>=2" aiosqlite fastapi pydantic python-dotenv
+      # The unit tests need only the web, HTTP client and database layer, not the LLM runtime or browsers.
+      - run: pip install pytest pytest-asyncio "sqlalchemy[asyncio]>=2" aiosqlite fastapi pydantic python-dotenv "aiohttp>=3.11,<4"
       - run: python -m pytest -q

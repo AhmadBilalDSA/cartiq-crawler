@@ -1,6 +1,7 @@
 import logging
 from typing import Dict
 import aiohttp
+from utils.safe_http import public_session
 import zlib
 from datetime import datetime
 from database import AsyncSessionLocal
@@ -57,6 +58,9 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
                 "error": "URL is already being processed"
             }
             
+        # Fetch the URL as stored, not as passed in the task arguments.
+        url = url_obj.url
+
         logger.info(f"Updating URL {url_id} status to PROCESSING")
         # Update last_crawl_at at the start of the crawl
         url_obj.last_crawl_at = datetime.utcnow()
@@ -93,7 +97,7 @@ async def crawl_url(ctx, url_id: int, url: str) -> Dict:
     
     # Create aiohttp session
     logger.debug(f"Creating HTTP session for {url}")
-    async with aiohttp.ClientSession() as session:
+    async with public_session() as session:
         try:
             # Fetch the page
             logger.info(f"Sending GET request to {url}")

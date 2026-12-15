@@ -7,6 +7,7 @@ from typing import Dict, List, Optional, Tuple, Set
 import os
 from bs4 import BeautifulSoup
 import aiohttp
+from utils.safe_http import public_session
 from dotenv import load_dotenv
 import inspect
 import textwrap
@@ -52,7 +53,7 @@ class PageAnalyzer:
         logger.debug("Checking if session needs initialization")
         if self.session is None:
             logger.info("Creating new aiohttp ClientSession")
-            self.session = aiohttp.ClientSession()
+            self.session = public_session()
             logger.debug("Session created successfully")
         else:
             logger.debug("Session already exists, skipping initialization")

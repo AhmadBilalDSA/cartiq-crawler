@@ -1,4 +1,5 @@
 import aiohttp
+from utils.safe_http import public_session
 import asyncio
 import aiosqlite
 from urllib.parse import urljoin, urlparse
@@ -304,7 +305,7 @@ class SitemapCrawler:
         # Initialize database
         await self._init_db()
         
-        async with aiohttp.ClientSession() as session:
+        async with public_session() as session:
             self.session = session
             
             # Get robots.txt
