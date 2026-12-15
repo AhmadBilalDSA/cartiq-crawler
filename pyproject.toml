@@ -23,7 +23,7 @@ alembic = "^1.16.1"
 jinja2 = "^3.1.6"
 greenlet = "^3.2.2"
 redis = "^5.0.1"
-gunicorn = "^23.0.0"
+gunicorn = ">=23,<28"
 # asyncpg = "^0.27.0"  # Removed due to compilation issues, using SQLite for now
 psutil = "^5.9.8"
 llama-cpp-python = "^0.3.1"
