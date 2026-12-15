@@ -16,14 +16,20 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
     logger.info("Starting sitemap parsing")
     try:
         root = ET.fromstring(content)
-        urls_found = []
+        urls_found = [] 
+        urls_skipped = 0
         
         # Handle both sitemap index and regular sitemaps
         if 'sitemapindex' in root.tag:
             logger.info("Processing sitemap index")
             # This is a sitemap index
             for sitemap in root.findall('.//{*}sitemap'):
-                sitemap_url = sitemap.find('{*}loc').text
+                loc_elem = sitemap.find('{*}loc')
+                sitemap_url = (loc_elem.text or "").strip() if loc_elem is not None else ""
+                if not sitemap_url:
+                    logger.warning("Skipping sitemap entry with missing or empty <loc>")
+                    urls_skipped += 1
+                    continue   
                 logger.debug(f"Found sitemap URL: {sitemap_url}")
                 urls_found.append({
                     'url': sitemap_url,
@@ -35,7 +41,12 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
             logger.info("Processing regular sitemap")
             # This is a regular sitemap with URLs
             for url in root.findall('.//{*}url'):
-                page_url = url.find('{*}loc').text
+                loc_elem = url.find('{*}loc')
+                page_url = (loc_elem.text or "").strip() if loc_elem is not None else ""
+                if not page_url:
+                    logger.warning("Skipping sitemap entry with missing or empty <loc>")
+                    urls_skipped += 1
+                    continue
                 logger.debug(f"Found page URL: {page_url}")
                 urls_found.append({
                     'url': page_url,
@@ -80,6 +91,7 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
         return {
             "status": "success",
             "urls_found": len(urls_found),
+            "urls_skipped": urls_skipped,
             "urls": urls_found
         }
         
