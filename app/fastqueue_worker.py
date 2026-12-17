@@ -9,11 +9,9 @@ from fastworker.workers.worker import Worker
 # Load environment variables
 load_dotenv()
 
-# Set up logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+from logging_config import configure_logging
+
+configure_logging()
 logger = logging.getLogger(__name__)
 
 async def main():

@@ -99,7 +99,18 @@ WORKER_CONCURRENCY=4
 
 # LLM Model configuration
 LLM_MODEL_PATH=/app/models/tinyllama.gguf
+
+# Logging configuration
+LOG_LEVEL=INFO
+LOG_FORMAT=text
 ```
+
+`LOG_LEVEL` accepts the standard level names (`DEBUG`, `INFO`, `WARNING`,
+`ERROR`, `CRITICAL`). `LOG_FORMAT` is `text` (default) or `json`, which emits
+one JSON object per line (`timestamp`, `level`, `logger`, `message`,
+`process`, plus `exc_info` and any `extra=` fields) for log pipelines such as
+Loki, Elasticsearch, CloudWatch or Datadog. Logging is configured once per
+process in `app/logging_config.py`; uvicorn/gunicorn logs use the same format.
 
 ## Domain Configuration
 

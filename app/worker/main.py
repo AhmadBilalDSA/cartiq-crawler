@@ -10,8 +10,6 @@ from worker.functions.parser import parse_url
 from worker.functions.cleanup import cleanup_old_logs
 from services.sync_domains import sync_domains
 
-# Set up logging
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Load environment variables

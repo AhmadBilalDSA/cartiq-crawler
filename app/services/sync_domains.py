@@ -13,11 +13,6 @@ from models.domain import Domain, DomainSettings, RateLimitType
 from models.crawl import URL, URLType
 import re
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
 logger = logging.getLogger(__name__)
 
 def clean_domain(domain: str) -> str:

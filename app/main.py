@@ -12,7 +12,9 @@ from services.javascript_renderer import get_js_renderer, shutdown_js_renderer
 from services.browser_pool import get_browser_pool, shutdown_browser_pool
 import logging
 
-# Set up logging
+from logging_config import configure_logging
+
+configure_logging()
 logger = logging.getLogger(__name__)
 
 # FastAPI setup
