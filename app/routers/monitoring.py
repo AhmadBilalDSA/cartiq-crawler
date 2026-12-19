@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 from typing import Dict, Any
 import psutil
 import time
@@ -16,39 +17,56 @@ router = APIRouter(
     responses={404: {"description": "Not found"}},
 )
 
+@router.get("/live")
+async def live_check():
+    return {"status": "alive"}
+
+
+@router.get("/ready")
+async def ready_check(request: Request, db: AsyncSession = Depends(get_db)):
+    if not getattr(request.app.state, "startup_complete", False):
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "failed_check": "startup"},
+        )
+
+    try:
+        await db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "failed_check": "database"},
+        )
+
+    return {"status": "ready"}
+
+
 @router.get("/health", 
          summary="Health check endpoint",
          description="Check the health status of the application and its dependencies.")
-async def health_check(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
-    """
-    Perform a health check on the application.
-    
-    Returns:
-        Dict containing health status information.
-    """
+async def health_check(db: AsyncSession = Depends(get_db)):
     try:
-        # Check database connectivity
-        await db.execute(select(func.now()))
+        await db.execute(text("SELECT 1"))
         db_status = "healthy"
     except Exception as e:
         db_status = f"unhealthy: {str(e)}"
-    
-    # Get system metrics
-    cpu_percent = psutil.cpu_percent(interval=1)
+
     memory = psutil.virtual_memory()
-    
-    return {
+    health = {
         "status": "healthy" if db_status == "healthy" else "unhealthy",
         "timestamp": datetime.utcnow().isoformat(),
-        "services": {
-            "database": db_status,
-        },
+        "services": {"database": db_status},
         "system": {
-            "cpu_percent": cpu_percent,
+            "cpu_percent": psutil.cpu_percent(interval=None),
             "memory_percent": memory.percent,
             "memory_available": memory.available,
-        }
+        },
     }
+
+    return JSONResponse(
+        status_code=200 if db_status == "healthy" else 503,
+        content=health,
+    )
 
 @router.get("/metrics", 
          summary="Application metrics",

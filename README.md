@@ -161,11 +161,38 @@ poetry run python app/worker_runner.py
 # Check application health
 curl http://localhost:8000/monitoring/health
 
+# Check application liveness
+curl http://localhost:8000/monitoring/live
+
+# Check application readiness
+curl http://localhost:8000/monitoring/ready
+
 # Get application metrics
 curl http://localhost:8000/monitoring/metrics
 
 # Get system status
 curl http://localhost:8000/monitoring/status
+```
+
+The `/monitoring/health` endpoint returns HTTP 503 when the database is unhealthy.
+
+Use these Kubernetes probes to distinguish process liveness from application readiness:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /monitoring/live
+    port: 8000
+  initialDelaySeconds: 10
+  periodSeconds: 30
+
+readinessProbe:
+  httpGet:
+    path: /monitoring/ready
+    port: 8000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  failureThreshold: 3
 ```
 
 ### Adding Domains

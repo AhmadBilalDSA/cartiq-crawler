@@ -78,5 +78,7 @@ RUN if ! getent group postgres > /dev/null; then groupadd -r postgres; fi \
     && chown postgres:postgres /etc/pgbouncer /var/log/pgbouncer /var/run/pgbouncer \
     && chmod 755 /etc/pgbouncer /var/log/pgbouncer /var/run/pgbouncer
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+CMD curl --fail --silent http://localhost:8000/monitoring/live || exit 1
 # Run the application
 CMD ["/app/start.sh"]
