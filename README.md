@@ -1,5 +1,8 @@
 # CartIQ Crawler
 
+[![CI](https://github.com/cartiq-ai/cartiq-crawler/actions/workflows/ci.yml/badge.svg)](https://github.com/cartiq-ai/cartiq-crawler/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/cartiq-ai/cartiq-crawler)](LICENSE)
+
 CartIQ Crawler is an intelligent web crawling and data extraction system designed for e-commerce domains. It automatically discovers URLs through sitemap parsing and uses local LLMs to classify and extract structured data from HTML pages.
 
 ## Key Features
@@ -272,6 +275,12 @@ app/
 2. Create a feature branch
 3. Make your changes
 4. Submit a pull request
+
+## Releasing
+
+1. Move the `## [Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) into a new `## [X.Y.Z] - YYYY-MM-DD` section, bump `version` in `pyproject.toml`, and update the links at the bottom.
+2. Tag the release commit `vX.Y.Z` and push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+3. The `Release` workflow creates the GitHub Release with that changelog section as its notes. It fails if the section is missing.
 
 ## Tests
 
