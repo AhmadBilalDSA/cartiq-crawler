@@ -115,6 +115,10 @@ one JSON object per line (`timestamp`, `level`, `logger`, `message`,
 Loki, Elasticsearch, CloudWatch or Datadog. Logging is configured once per
 process in `app/logging_config.py`; uvicorn/gunicorn logs use the same format.
 
+## Responsible crawling
+
+The crawler sends an identifiable `CartIQCrawler/<version>` User-Agent on every request. Configure `CRAWLER_USER_AGENT` and optionally `CRAWLER_CONTACT_URL` in the environment; see [Responsible crawling](docs/responsible-crawling.md) for identity, per-domain rate/frequency settings, robots.txt status, persisted page data and site-owner opt-out guidance.
+
 ## Domain Configuration
 
 Add domain configurations in `fixtures/domains/` as JSON files:

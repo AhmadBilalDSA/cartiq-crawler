@@ -1,5 +1,6 @@
 import aiohttp
 from utils.safe_http import public_session
+from utils.crawler_identity import crawler_user_agent
 import asyncio
 import aiosqlite
 from urllib.parse import urljoin, urlparse
@@ -85,7 +86,7 @@ class SitemapCrawler:
                     timeout = ClientTimeout(total=30)  # 30 second timeout
                     headers = {
                         'Accept-Encoding': 'gzip, deflate',
-                        'User-Agent': 'SitemapCrawler/1.0'
+                        'User-Agent': crawler_user_agent()
                     }
                     
                     async with self.session.get(url, timeout=timeout, headers=headers) as response:

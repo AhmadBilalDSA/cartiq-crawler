@@ -14,6 +14,7 @@ from urllib.parse import urljoin, urlsplit
 import aiohttp
 from aiohttp.abc import AbstractResolver
 from aiohttp.resolver import DefaultResolver
+from utils.crawler_identity import crawler_user_agent
 
 
 class BlockedDestination(aiohttp.ClientError):
@@ -86,4 +87,5 @@ def public_session(**kwargs) -> aiohttp.ClientSession:
     trace.on_request_redirect.append(_on_request_redirect)
     kwargs.setdefault("connector", aiohttp.TCPConnector(resolver=PublicResolver()))
     kwargs.setdefault("trust_env", False)
+    kwargs.setdefault("headers", {"User-Agent": crawler_user_agent()})
     return aiohttp.ClientSession(trace_configs=[trace], **kwargs)

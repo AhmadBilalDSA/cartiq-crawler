@@ -1,14 +1,16 @@
 """Browser connection pool for reliable JavaScript rendering with resource management."""
 import asyncio
 import logging
+import os
 import time
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass, field
 from contextlib import asynccontextmanager
+
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page
-import os
 from dotenv import load_dotenv
 
+from utils.crawler_identity import crawler_user_agent
 load_dotenv()
 
 logger = logging.getLogger(__name__)
@@ -187,7 +189,7 @@ class BrowserPool:
             # Create new context for this task
             context = await browser_instance.browser.new_context(
                 viewport={'width': 1280, 'height': 720},
-                user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                user_agent=crawler_user_agent(),
                 extra_http_headers={
                     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
                     'Accept-Language': 'en-US,en;q=0.5'
