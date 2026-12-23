@@ -5,8 +5,8 @@ from datetime import datetime, timedelta
 from typing import Dict
 import aiohttp
 from utils.safe_http import public_session
+from utils.http_body import decode_body
 import zlib
-import gzip
 from sqlalchemy import select, and_, or_, func, text
 from sqlalchemy.orm import selectinload
 from urllib.parse import urlparse
@@ -257,24 +257,13 @@ async def crawl_url(url_id: int, url: str) -> Dict:
                 content_type = response.headers.get('content-type', '').lower()
                 logger.debug(f"Content-Type: {content_type}")
 
-                is_gzipped = (
-                    'gzip' in content_type or
-                    'application/gzip' in content_type or
-                    (url.endswith('.gz') and content.startswith(b'\x1f\x8b'))  # Check gzip magic number
-                )
-
-                if is_gzipped:
-                    logger.info(f"Decompressing gzipped content from {url}")
-                    try:
-                        content = gzip.decompress(content)
-                        logger.debug(f"Successfully decompressed content from {url}")
-                    except Exception as e:
-                        logger.error(f"Error decompressing gzipped content from {url}: {e}")
-                        await redis_conn.aclose()
-                        return None
-                else:
-                    content = content.decode('utf-8')
+                try:
+                    content = decode_body(content, url, content_type)
                     logger.debug(f"Decoded content length: {len(content)} bytes")
+                except Exception as e:
+                    logger.error(f"Error decoding content from {url}: {e}")
+                    await redis_conn.aclose()
+                    return None
 
                 # Check if JavaScript rendering is needed and apply if necessary
                 logger.info(f"Checking if JavaScript rendering is needed for {url}")
