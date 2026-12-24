@@ -15,6 +15,18 @@ import re
 
 logger = logging.getLogger(__name__)
 
+def sitemaps_from_robots(text: str) -> list[str]:
+    sitemaps = []
+    seen = set()
+    for line in text.splitlines():
+        name, separator, url = line.strip().partition(':')
+        url = url.strip()
+        if separator and name.strip().lower() == 'sitemap' and url and url not in seen:
+            sitemaps.append(url)
+            seen.add(url)
+    return sitemaps
+
+
 def clean_domain(domain: str) -> str:
     """Clean and validate domain string.
     
@@ -115,7 +127,7 @@ async def sync_domains():
                 # For new domains, create the initial URL entry
                 if is_new_domain:
                     logger.info(f"Creating initial URL entries for new domain: {domain}")
-                    sitemap_url = f"https://{domain}/sitemap.xml"
+                    sitemap_urls = []
                     robots_url = f"https://{domain}/robots.txt"
                     
                     # Get robots.txt using aiohttp
@@ -124,27 +136,24 @@ async def sync_domains():
                             async with http_session.get(robots_url) as response:
                                 if response.status == 200:
                                     content = await response.text()
-                                    # Parse robots.txt for sitemap URL
-                                    for line in content.splitlines():
-                                        if line.lower().startswith('sitemap:'):
-                                            sitemap_url = line.split(':', 1)[1].strip()
-                                            logger.info(f"Found sitemap URL in robots.txt: {sitemap_url}")
-                                            break
+                                    sitemap_urls = sitemaps_from_robots(content)
                         except Exception as e:
                             logger.warning(f"Error fetching robots.txt for {domain}: {str(e)}")
                     
-                    url_hash = hashlib.md5(sitemap_url.encode()).hexdigest()
-                    logger.debug("URL and hash: %s, %s", sitemap_url, url_hash)
-                    sitemap_url_obj = URL(
-                        url=sitemap_url,
-                        url_type=URLType.SITEMAP,
-                        url_hash=url_hash,
-                        url_frequency=settings["sitemap_frequency"],
-                        domain_id=domain_obj.id,
-                        content_category='sitemap'
-                    )
+                    for sitemap_url in sitemap_urls or [f"https://{domain}/sitemap.xml"]:
+                        logger.info("Seeding sitemap URL: %s", sitemap_url)
+                        url_hash = hashlib.md5(sitemap_url.encode()).hexdigest()
+                        logger.debug("URL and hash: %s, %s", sitemap_url, url_hash)
+                        sitemap_url_obj = URL(
+                            url=sitemap_url,
+                            url_type=URLType.SITEMAP,
+                            url_hash=url_hash,
+                            url_frequency=settings["sitemap_frequency"],
+                            domain_id=domain_obj.id,
+                            content_category='sitemap'
+                        )
 
-                    db_session.add(sitemap_url_obj)
+                        db_session.add(sitemap_url_obj)
 
                 await db_session.commit()
                 logger.info(f"Successfully synced domain: {domain}")
