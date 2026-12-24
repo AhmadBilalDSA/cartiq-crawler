@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import Dict
 import aiohttp
+from utils.content import content_digest
 from utils.safe_http import public_session
 from utils.http_body import decode_body
 import zlib
@@ -286,7 +287,7 @@ async def crawl_url(url_id: int, url: str) -> Dict:
                         url_id=url_id,
                         status=crawl_status,
                         http_status=status,
-                        content_hash=hash(content),
+                        content_hash=content_digest(content),
                         compressed_content=zlib.compress(content.encode()) if status == 200 else None
                     )
                     db.add(crawl_log)

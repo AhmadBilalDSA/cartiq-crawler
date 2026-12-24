@@ -3,28 +3,22 @@ from typing import Optional
 from pydantic import BaseModel, validator, Field
 from fastapi import HTTPException, status
 
+def _normalize_domain(value: str) -> str:
+    if not value:
+        raise ValueError('Domain cannot be empty')
+    value = re.sub(r'^https?://', '', value.strip(), flags=re.IGNORECASE)
+    value = value.split('/')[0].strip().removesuffix('.')
+    if not re.match('^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,}$', value):
+        raise ValueError('Invalid domain format')
+    return value.lower()
+
+
 class DomainValidationMixin:
     """Mixin class for domain-related validations"""
-    
+
     @validator('domain')
     def validate_domain(cls, v):
-        if not v:
-            raise ValueError('Domain cannot be empty')
-        
-        # Remove protocol if present
-        v = re.sub(r'^https?://', '', v)
-        
-        # Remove path, query params, or fragments
-        v = v.split('/')[0]
-        
-        # Remove whitespace
-        v = v.strip()
-        
-        # Validate domain format
-        if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', v):
-            raise ValueError('Invalid domain format')
-            
-        return v.lower()
+        return _normalize_domain(v)
 
 class URLValidationMixin:
     """Mixin class for URL-related validations"""
@@ -54,49 +48,18 @@ class DomainPathParams(BaseModel):
     
     @validator('domain')
     def validate_domain(cls, v):
-        if not v:
-            raise ValueError('Domain cannot be empty')
-        
-        # Remove protocol if present
-        v = re.sub(r'^https?://', '', v)
-        
-        # Remove path, query params, or fragments
-        v = v.split('/')[0]
-        
-        # Remove whitespace
-        v = v.strip()
-        
-        # Validate domain format
-        if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', v):
-            raise ValueError('Invalid domain format')
-            
-        return v.lower()
+        return _normalize_domain(v)
+
 
 def validate_domain_name(domain: str) -> str:
     """Validate and normalize domain name"""
-    if not domain:
+    try:
+        return _normalize_domain(domain)
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Domain cannot be empty"
-        )
-    
-    # Remove protocol if present
-    domain = re.sub(r'^https?://', '', domain)
-    
-    # Remove path, query params, or fragments
-    domain = domain.split('/')[0]
-    
-    # Remove whitespace
-    domain = domain.strip()
-    
-    # Validate domain format
-    if not re.match(r'^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$', domain):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid domain format"
-        )
-        
-    return domain.lower()
+            detail=str(exc)
+        ) from exc
 
 def validate_url_format(url: str) -> str:
     """Validate URL format"""
