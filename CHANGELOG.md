@@ -25,6 +25,7 @@ CartIQ Crawler has no tagged releases yet.
 
 ### Fixed
 
+- Crawl logs store a stable SHA-256 `content_hash` instead of Python's per-process `hash()` (#49).
 - Sitemap entries with a missing or blank `<loc>` are skipped (#34).
 - Rate limiter JSON bucket handling (#32).
 
