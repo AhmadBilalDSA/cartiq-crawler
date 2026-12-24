@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Domain names with an upper-case scheme, leading spaces before the scheme, or a trailing dot are accepted (#57).
+
 CartIQ Crawler has no tagged releases yet.
 
 ### Added
