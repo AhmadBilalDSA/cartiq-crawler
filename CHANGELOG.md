@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- URL listings are ordered by ID for stable pagination, and existing domains return empty lists for empty pages; only unknown domains return 404 (#55, #56).
 - Domain names with an upper-case scheme, leading spaces before the scheme, or a trailing dot are accepted (#57).
 
 CartIQ Crawler has no tagged releases yet.

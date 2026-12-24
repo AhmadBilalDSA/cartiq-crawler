@@ -9,6 +9,7 @@ from enum import Enum
 
 from database import get_db
 from models.crawl import URL, URLType, CrawlStatus
+from models.domain import Domain
 from utils.validation import PaginationParams, validate_url_format
 
 router = APIRouter(
@@ -72,7 +73,7 @@ class URLResponse(URLBase):
 # Endpoints
 @router.get("/", response_model=List[URLResponse], 
          summary="Get all URLs",
-         description="Retrieve a list of all URLs with pagination support.")
+         description="Retrieve URLs ordered by ascending ID, with pagination support.")
 async def get_urls(
     pagination: PaginationParams = Depends(),
     db: AsyncSession = Depends(get_db)
@@ -84,7 +85,7 @@ async def get_urls(
         selectinload(URL.domain),
         selectinload(URL.last_crawl_log),
         selectinload(URL.last_parser_log)
-    ).offset(pagination.skip).limit(pagination.limit)
+    ).order_by(URL.id).offset(pagination.skip).limit(pagination.limit)
     result = await db.execute(query)
     urls = result.scalars().all()
     return urls
@@ -92,7 +93,7 @@ async def get_urls(
 
 @router.get("/{domain_id}", response_model=List[URLResponse],
          summary="Get URLs by domain",
-         description="Retrieve a list of URLs for a specific domain with pagination support.")
+         description="Retrieve URLs for a domain ordered by ascending ID; an empty page returns an empty list.")
 async def get_urls_by_domain(
     domain_id: int = Path(..., description="Domain ID to filter URLs by", ge=1),
     pagination: PaginationParams = Depends(),
@@ -101,13 +102,13 @@ async def get_urls_by_domain(
     """
     Get all URLs for a specific domain with pagination
     """
+    if await db.get(Domain, domain_id) is None:
+        raise HTTPException(status_code=404, detail="Domain not found")
     query = select(URL).options(
         selectinload(URL.domain),
         selectinload(URL.last_crawl_log),
         selectinload(URL.last_parser_log)
-    ).where(URL.domain_id == domain_id).offset(pagination.skip).limit(pagination.limit)
+    ).where(URL.domain_id == domain_id).order_by(URL.id).offset(pagination.skip).limit(pagination.limit)
     result = await db.execute(query)
     urls = result.scalars().all()
-    if not urls:
-        raise HTTPException(status_code=404, detail="No URLs found for this domain")
-    return urls 
+    return urls
