@@ -62,10 +62,16 @@ async def get_domain_details(
     result = await db.execute(stmt)
     settings = result.scalar_one_or_none()
 
-    # Attach settings to domain object
-    domain_obj.settings = settings
-
-    return domain_obj
+    return DomainDetailResponse(
+        id=domain_obj.id,
+        domain=domain_obj.domain,
+        slug=domain_obj.slug,
+        created_at=domain_obj.created_at,
+        updated_at=domain_obj.updated_at,
+        settings=(
+            DomainSettingsResponse.model_validate(settings) if settings is not None else None
+        ),
+    )
 
 @router.post("/{domain}/toggle-status")
 async def toggle_domain_status(
