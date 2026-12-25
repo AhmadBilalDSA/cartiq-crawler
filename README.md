@@ -121,7 +121,9 @@ The crawler sends an identifiable `CartIQCrawler/<version>` User-Agent on every 
 
 ## Domain Configuration
 
-Add domain configurations in `fixtures/domains/` as JSON files:
+Add domain configurations in `fixtures/domains/` as JSON files. Every JSON file in
+`app/fixtures/domains/` is validated by `tests/test_domain_fixtures.py`, which runs in CI, so an
+invalid fixture fails the build before the domain can be skipped at startup:
 
 ```json
 {
