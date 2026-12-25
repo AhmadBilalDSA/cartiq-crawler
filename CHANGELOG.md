@@ -25,6 +25,7 @@ CartIQ Crawler has no tagged releases yet.
 
 ### Changed
 
+- `parse_sitemap` looks up existing URLs in batches and reports `urls_new` (#61).
 - FastWorker is installed from PyPI; deploy-specific files were removed for open source.
 - The Docker image is built on Python 3.12, as `pyproject.toml` requires (#30).
 - Domains with multi-label names are accepted.

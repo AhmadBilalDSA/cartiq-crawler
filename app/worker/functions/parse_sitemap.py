@@ -57,18 +57,28 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
         
         logger.info(f"Found {len(urls_found)} URLs in sitemap")
         
-        bulk_url_hashes = set()
+        hashed_urls = [
+            (url_data, hashlib.md5(url_data['url'].encode()).hexdigest())
+            for url_data in urls_found
+        ]
+        unique_hashes = list({url_hash for _, url_hash in hashed_urls})
+        existing_hashes = set()
+        batch_size = 500
+
         # Insert new URLs into database
         async with AsyncSessionLocal() as db:
-            new_urls_count = 0
-            for url_data in urls_found:
-                # Check if URL already exists
-                url_hash = hashlib.md5(url_data['url'].encode()).hexdigest()
-                logger.debug("URL and hash: %s, %s", url_data['url'], url_hash)
-                existing_url = await db.execute(
-                    select(URL).where(URL.url_hash == url_hash)
+            for start in range(0, len(unique_hashes), batch_size):
+                chunk = unique_hashes[start:start + batch_size]
+                existing_result = await db.execute(
+                    select(URL.url_hash).where(URL.url_hash.in_(chunk))
                 )
-                if not existing_url.scalar_one_or_none() and url_hash not in bulk_url_hashes:
+                existing_hashes.update(existing_result.scalars().all())
+
+            new_urls_count = 0
+            bulk_url_hashes = set()
+            for url_data, url_hash in hashed_urls:
+                logger.debug("URL and hash: %s, %s", url_data['url'], url_hash)
+                if url_hash not in existing_hashes and url_hash not in bulk_url_hashes:
                     # Create new URL entry
                     new_url = URL(
                         url=url_data['url'],
@@ -92,6 +102,7 @@ async def parse_sitemap(content: str, domain_id: int) -> Dict:
             "status": "success",
             "urls_found": len(urls_found),
             "urls_skipped": urls_skipped,
+            "urls_new": new_urls_count,
             "urls": urls_found
         }
         
